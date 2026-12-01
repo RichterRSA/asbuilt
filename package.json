@@ -1,6 +1,6 @@
 {
   "name": "asbuilt",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "Keep an architecture design and the code it describes in step: scan the code, diff it against the design.",
   "license": "MIT",
   "repository": {
@@ -21,23 +21,28 @@
     "node": ">=22.18"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./schema/*": "./schema/*"
   },
   "bin": {
-    "asbuilt": "./src/cli.ts"
+    "asbuilt": "./dist/cli.js"
   },
   "files": [
-    "src",
+    "dist",
     "schema",
-    "spec",
-    "!src/**/*.test.ts"
+    "spec"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
     "lint": "biome check .",
     "schema": "node scripts/schema.ts",
-    "asbuilt": "node src/cli.ts"
+    "asbuilt": "node src/cli.ts",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "prepublishOnly": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
   "dependencies": {
     "oxc-parser": "0.160.0",
