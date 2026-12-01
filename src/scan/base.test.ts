@@ -38,6 +38,18 @@ describe("checking a change against its base", async () => {
     expect(run(repo, "worktree", "list").toString().trim().split("\n")).toHaveLength(1);
   });
 
+  it("checks a folder inside the repository in the same folder at the base", async () => {
+    const outer = join(parent, "outer");
+    await cp(join(import.meta.dirname, "../../examples/shop"), join(outer, "shop"), { recursive: true });
+    run(outer, "init", "-q", "-b", "main");
+    run(outer, "add", ".");
+    run(outer, "commit", "-qm", "base");
+    const checked = await checkAgainst(join(outer, "shop"), "main");
+    if (!checked.ok) throw new Error("the design should load");
+    expect(checked.base.designed).toBe(true);
+    expect(checked.change.drift).toEqual([]);
+  });
+
   it("refuses a base that isn't a commit", async () => {
     await expect(checkAgainst(repo, "no-such-branch")).rejects.toBeInstanceOf(GitFailed);
   });

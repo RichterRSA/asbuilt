@@ -15,7 +15,7 @@ export type BaseChecked =
 const EMPTY: Diff = { items: [], connections: [], problems: [] };
 
 /**
- * A repository's check compared with the check of a commit before it (`ref`, such as `origin/main`): what the work
+ * A repository's check (or a folder's in one) compared with the check of a commit before it (`ref`, such as `origin/main`): what the work
  * since then moved. The base is checked out into a temporary worktree of the same repository and removed after. A
  * base with no design, or one that doesn't load, counts as an empty design, so a change that adds or mends the design
  * isn't held to the old one. The change's own design must load.
@@ -28,11 +28,13 @@ export async function checkAgainst(
   const head = await checkRepo(root, options);
   if (!head.ok) return head;
   const commit = git(root, ["rev-parse", "--verify", "--end-of-options", `${ref}^{commit}`]).trim();
+  // The folder checked may be inside the repository; the base is checked in the same folder of its worktree.
+  const prefix = git(root, ["rev-parse", "--show-prefix"]).trim();
   const parent = await mkdtemp(join(tmpdir(), "asbuilt-base-"));
   const tree = join(parent, "base");
   try {
     git(root, ["worktree", "add", "--quiet", "--detach", tree, commit]);
-    const base = await checkRepo(tree, options);
+    const base = await checkRepo(join(tree, prefix), options);
     return {
       ok: true,
       base: { ref, commit, designed: base.ok },

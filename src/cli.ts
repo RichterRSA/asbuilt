@@ -175,5 +175,3 @@ function line(item: DiffItem): string {
   const at = first === undefined ? "" : `  ${first.file}:${first.line}${more}`;
   return `${item.ref}${item.detail === undefined ? "" : `  ${item.detail}`}${at}`;
 }
-
-if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

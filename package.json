@@ -1,6 +1,6 @@
 {
   "name": "@richterrsa/asbuilt",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Keep an architecture design and the code it describes in step: scan the code, diff it against the design.",
   "license": "MIT",
   "repository": {
@@ -41,7 +41,7 @@
     "test": "vitest run",
     "lint": "biome check .",
     "schema": "node scripts/schema.ts",
-    "asbuilt": "node src/cli.ts",
+    "asbuilt": "node src/command.ts",
     "build": "rm -rf dist && tsc -p tsconfig.build.json",
     "prepublishOnly": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
