@@ -1,0 +1,33 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id    Int    @id @default(autoincrement())
+  email String @unique
+  notes Note[]
+  @@map("users")
+}
+
+model Note {
+  id     Int    @id @default(autoincrement())
+  body   String
+  userId Int
+  user   User   @relation(fields: [userId], references: [id])
+  tags   Tag[]
+  @@map("notes")
+}
+
+// Tags have no @@map, so the table is "Tag".
+model Tag {
+  id    Int    @id @default(autoincrement())
+  name  String
+  notes Note[]
+}
+
+model AuditEvent {
+  id   Int    @id @default(autoincrement())
+  what String
+  @@map("audit_events")
+}

@@ -23,6 +23,9 @@
   "exports": {
     ".": "./src/index.ts"
   },
+  "bin": {
+    "asbuilt": "./src/cli.ts"
+  },
   "files": [
     "src",
     "schema",
@@ -33,15 +36,19 @@
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
     "lint": "biome check .",
-    "schema": "node scripts/schema.ts"
+    "schema": "node scripts/schema.ts",
+    "asbuilt": "node src/cli.ts"
   },
   "dependencies": {
+    "oxc-parser": "0.160.0",
+    "picomatch": "4.0.7",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
     "@types/node": "24.19.2",
+    "@types/picomatch": "^4.0.3",
     "typescript": "7.0.2",
     "vitest": "5.1.0"
   }

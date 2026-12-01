@@ -48,7 +48,9 @@ function item<T extends z.ZodRawShape>(shape: T) {
   });
 }
 
-const Detect = z.array(z.union([item({ package: Purl }), item({ env: EnvName }), item({ host: z.string().min(1) })]));
+export const Detect = z.array(
+  z.union([item({ package: Purl }), item({ env: EnvName }), item({ host: z.string().min(1) })]),
+);
 
 const Repo = item({
   primary: z.boolean().optional(),
@@ -151,3 +153,4 @@ export const ServiceFile = item({
 export type ServiceFile = z.infer<typeof ServiceFile>;
 export type Connection = z.infer<typeof Connection>;
 export type Endpoint = z.infer<typeof Endpoint>;
+export type Detect = z.infer<typeof Detect>;

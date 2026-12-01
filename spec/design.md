@@ -143,7 +143,7 @@ An external that only calls in (a cron outside the repo, a webhook sender) has n
 | `kind` | yes | `relational`, `document`, `key-value`, `blob`, `queue`, `search`, `other` |
 | `engine` | no | Free text: `postgres`, `mongodb`, `azure-blob`, `rabbitmq` |
 | `detect` | no | How to recognise access to it |
-| `collections` | no | Map of real name to `{ about? }`: its tables, collections, containers or topics. The name is the match key |
+| `collections` | no | Map of real name to `{ about? }`: its tables, collections, containers or topics. The name is the match key. Without it, the collections the scan finds are shown but not compared |
 
 **`connections`**: a list of `{ from, to, via?, about? }`. `from` and `to` are references to services, externals or
 datastores. `via` is `http`, `sdk`, `driver`, `queue`, `import` or `other`. A connection has no id: the pair `from`,
@@ -204,7 +204,8 @@ without regard to the parameter names.
 segment. A pattern is one endpoint standing for a group: every route it covers counts as designed, so the design lists
 individual routes only where they matter. A route covered by a written route is matched to that; otherwise to the most
 specific pattern covering it (most literal segments, then fewest wildcards, then a named method over `ANY`). A pattern
-that covers nothing in the code is planned, like any other endpoint.
+covers only routes whose files are in its own component, so a broad pattern for pages (`GET /**`) can't swallow an API
+route the design forgot. A pattern that covers nothing in the code is planned, like any other endpoint.
 
 **Auth.** `auth` says what a caller must present: `none`, `user` (a signed-in person), `service` (another system's
 credentials), `signature` (a signed request, as webhooks are), `key` (a shared secret) or `other`. `role` narrows `user`
@@ -226,6 +227,7 @@ There is no status field. Every state comes from comparing the design with a sca
 | both | In the design and found in the code |
 | planned | In the design, not found in the code |
 | drift | Found in the code, not in the design |
+| unchecked | In the design, but nothing scanned for its kind where it would be (no extractor for that framework or client yet) |
 
 A **proposal** is a change to the design that is not merged: a branch or a pull request. Approving a design change is
 merging it; from then on its new items show as planned until the code catches up.

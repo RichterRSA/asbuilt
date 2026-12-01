@@ -1,0 +1,249 @@
+import type { Design } from "../design/check.ts";
+import { endpointId } from "../design/ids.ts";
+import { isPattern, routeKey, routeMatches, specificity } from "../design/routes.ts";
+import type { Detect, Endpoint } from "../design/schema.ts";
+import type { Coverage, Store } from "../extract/extractor.ts";
+import type { DataOp, Fact, FactKind, FactOf } from "../facts/fact.ts";
+import { type Place, placement } from "./place.ts";
+
+/** Where a fact was seen, so a viewer can open the line. */
+export type Evidence = { file: string; line: number; by: string };
+
+export type Trigger = "route" | "schedule" | "topic" | "action";
+
+export type ScanEndpoint = {
+  trigger: Trigger;
+  /** The trigger as the design writes it, or as the code has it when the design has no such endpoint. */
+  value: string;
+  component?: string;
+  /** For a pattern: the triggers in the code it covers. */
+  covers?: string[];
+  /** Files placed in another component than the endpoint's, with the component they are in. */
+  misplaced?: { value: string; file: string; line: number; component: string }[];
+  evidence: Evidence[];
+};
+
+export type ScanService = {
+  files: number;
+  components: Record<string, { files: number }>;
+  endpoints: Record<string, ScanEndpoint>;
+  /** Kinds of fact some extractor looked for in this service's files. */
+  checked: FactKind[];
+};
+
+export type ScanDatastore = {
+  collections: Record<string, { ops: DataOp[]; evidence: Evidence[] }>;
+  evidence: Evidence[];
+};
+
+export type ScanConnection = { from: string; to: string; evidence: Evidence[] };
+
+/** What the code does, in the design's terms (see spec/scan.md). */
+export type Scan = {
+  asbuilt: "0.1";
+  commit?: string;
+  services: Record<string, ScanService>;
+  datastores: Record<string, ScanDatastore>;
+  connections: ScanConnection[];
+  /** Inner connections: from a component to a collection or another item. */
+  inner: ScanConnection[];
+  covers: Coverage[];
+  conflicts: { file: string; services: string[] }[];
+  summary: { files: number; facts: number; outside: number };
+};
+
+/** Builds a scan from the facts of a repository's files, placed and named by the design. */
+export function buildScan(design: Design, files: readonly string[], facts: Fact[], covers: Coverage[]): Scan {
+  const { place, conflicts } = placement(design);
+  const services: Record<string, ScanService> = {};
+  for (const id of Object.keys(design.system.services)) {
+    services[id] = { files: 0, components: {}, endpoints: {}, checked: [] };
+  }
+  for (const file of files) {
+    const where = place(file);
+    const service = where === undefined ? undefined : services[where.service];
+    if (where === undefined || service === undefined) continue;
+    service.files++;
+    if (where.component !== undefined) {
+      const component = service.components[where.component] ?? { files: 0 };
+      component.files++;
+      service.components[where.component] = component;
+    }
+    for (const cover of covers) {
+      if (file.startsWith(cover.root) && !service.checked.includes(cover.kind)) service.checked.push(cover.kind);
+    }
+  }
+
+  const scan: Scan = {
+    asbuilt: "0.1",
+    services,
+    datastores: {},
+    connections: [],
+    inner: [],
+    covers,
+    conflicts: [...conflicts].map(([file, owners]) => ({ file, services: owners })),
+    summary: { files: files.length, facts: facts.length, outside: 0 },
+  };
+  const connect = connector();
+  for (const fact of facts) {
+    const where = place(fact.at.file);
+    if (where === undefined) {
+      scan.summary.outside++;
+      continue;
+    }
+    const evidence: Evidence = { file: fact.at.file, line: fact.at.line, by: fact.by ?? "" };
+    if (fact.fact === "route" || fact.fact === "action" || fact.fact === "schedule" || fact.fact === "subscribe") {
+      addEndpoint(design, scan, where, fact, evidence);
+    } else if (fact.fact === "data") {
+      const store = datastoreFor(design, fact.store);
+      const datastore = scan.datastores[store] ?? { collections: {}, evidence: [] };
+      scan.datastores[store] = datastore;
+      datastore.evidence.push(evidence);
+      const collection = datastore.collections[fact.collection] ?? { ops: [], evidence: [] };
+      datastore.collections[fact.collection] = collection;
+      if (!collection.ops.includes(fact.op)) collection.ops.push(fact.op);
+      collection.evidence.push(evidence);
+      connect(scan.connections, `service:${where.service}`, `datastore:${store}`, evidence);
+      if (where.component !== undefined) {
+        const from = `component:${where.service}/${where.component}`;
+        connect(scan.inner, from, `collection:${store}/${fact.collection}`, evidence);
+      }
+    }
+  }
+  return scan;
+}
+
+/** Adds evidence to the connection `from` → `to` of a list, adding the connection the first time. */
+function connector() {
+  const indexes = new Map<ScanConnection[], Map<string, ScanConnection>>();
+  return (list: ScanConnection[], from: string, to: string, evidence: Evidence) => {
+    const index = indexes.get(list) ?? new Map<string, ScanConnection>();
+    indexes.set(list, index);
+    let connection = index.get(`${from} ${to}`);
+    if (connection === undefined) {
+      connection = { from, to, evidence: [] };
+      index.set(`${from} ${to}`, connection);
+      list.push(connection);
+    }
+    connection.evidence.push(evidence);
+  };
+}
+
+/** The datastore a client belongs to, by the design's detect hints, or a provisional `~` id. */
+function datastoreFor(design: Design, store: Store): string {
+  for (const [id, datastore] of Object.entries(design.system.datastores ?? {})) {
+    if (detects(datastore.detect, store)) return id;
+  }
+  return "package" in store ? `~pkg:${store.package.replace(/^pkg:/, "")}` : `~env:${store.env}`;
+}
+
+export function detects(detect: Detect | undefined, store: Store): boolean {
+  return (detect ?? []).some((hint) =>
+    "package" in store ? "package" in hint && hint.package === store.package : "env" in hint && hint.env === store.env,
+  );
+}
+
+type EndpointFact = FactOf<"route" | "action" | "schedule" | "subscribe">;
+
+function addEndpoint(design: Design, scan: Scan, where: Place, fact: EndpointFact, evidence: Evidence): void {
+  const service = scan.services[where.service];
+  if (service === undefined) return;
+  const designed = design.services[where.service]?.endpoints ?? [];
+  const found = triggerOf(fact);
+  const match = matchEndpoint(designed, fact, where.component);
+  let id: string;
+  let entry: ScanEndpoint | undefined;
+  if (match !== undefined) {
+    id = endpointId(match);
+    entry = service.endpoints[id];
+    if (entry === undefined) {
+      const [trigger, value] = designTrigger(match);
+      entry = { trigger, value, component: match.component, evidence: [] };
+      service.endpoints[id] = entry;
+    }
+    if (entry.value !== found.value) entry.covers = [...new Set([...(entry.covers ?? []), found.value])].sort();
+    if (where.component !== undefined && where.component !== match.component) {
+      const at = { file: fact.at.file, line: fact.at.line };
+      entry.misplaced = [...(entry.misplaced ?? []), { value: found.value, ...at, component: where.component }];
+    }
+  } else {
+    const made: Endpoint = { [found.trigger]: found.value, component: where.component ?? "" };
+    id = freeId(designed, service, endpointId(made), found.value);
+    entry = service.endpoints[id];
+    if (entry === undefined) {
+      entry = { ...found, evidence: [] };
+      if (where.component !== undefined) entry.component = where.component;
+      service.endpoints[id] = entry;
+    }
+  }
+  entry.evidence.push(evidence);
+}
+
+function triggerOf(fact: EndpointFact): { trigger: Trigger; value: string } {
+  switch (fact.fact) {
+    case "route":
+      return { trigger: "route", value: `${fact.method} ${fact.path}` };
+    case "action":
+      return { trigger: "action", value: fact.name };
+    case "schedule":
+      return { trigger: "schedule", value: fact.name };
+    case "subscribe":
+      return { trigger: "topic", value: fact.topic };
+  }
+}
+
+function designTrigger(endpoint: Endpoint): [Trigger, string] {
+  if (endpoint.route !== undefined) return ["route", endpoint.route];
+  if (endpoint.action !== undefined) return ["action", endpoint.action];
+  if (endpoint.schedule !== undefined) return ["schedule", endpoint.schedule];
+  return ["topic", endpoint.topic ?? ""];
+}
+
+/**
+ * The designed endpoint a fact belongs to. A route goes to the endpoint naming it exactly, else to the most specific
+ * pattern covering it, among the patterns of the component its file is in; an action to `file#name`, else to its
+ * name; schedules and topics by name.
+ */
+export function matchEndpoint(endpoints: Endpoint[], fact: EndpointFact, component?: string): Endpoint | undefined {
+  if (fact.fact === "route") {
+    const route = `${fact.method} ${fact.path}`;
+    const exact = endpoints.find(
+      (e) => e.route !== undefined && !isPattern(e.route) && routeKey(e.route) === routeKey(route),
+    );
+    if (exact !== undefined) return exact;
+    let best: Endpoint | undefined;
+    for (const endpoint of endpoints) {
+      if (endpoint.route === undefined || !routeMatches(endpoint.route, route)) continue;
+      if (component !== undefined && endpoint.component !== component) continue;
+      if (best?.route === undefined || compare(specificity(endpoint.route), specificity(best.route)) > 0)
+        best = endpoint;
+    }
+    return best;
+  }
+  if (fact.fact === "action") {
+    return (
+      endpoints.find((e) => e.action === `${fact.file}#${fact.name}`) ?? endpoints.find((e) => e.action === fact.name)
+    );
+  }
+  if (fact.fact === "schedule") return endpoints.find((e) => e.schedule === fact.name);
+  return endpoints.find((e) => e.topic === fact.topic);
+}
+
+function compare(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i++) {
+    const difference = (a[i] ?? 0) - (b[i] ?? 0);
+    if (difference !== 0) return difference;
+  }
+  return 0;
+}
+
+/** A made id for an endpoint the design lacks, unless a designed endpoint or another trigger already has it. */
+function freeId(designed: Endpoint[], service: ScanService, id: string, value: string): string {
+  const taken = new Set(designed.map(endpointId));
+  for (let n = 1; ; n++) {
+    const candidate = n === 1 ? id : `${id}-${n}`;
+    if (taken.has(candidate)) continue;
+    const existing = service.endpoints[candidate];
+    if (existing === undefined || existing.value === value) return candidate;
+  }
+}

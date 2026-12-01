@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../../../../schema/system.schema.json
+asbuilt: "0.1"
+system: notes
+about: A small notes app, to show the Next.js and Prisma extractors.
+
+services:
+  web:
+    kind: web
+    paths: [src/**, prisma/**]
+
+datastores:
+  db:
+    kind: relational
+    engine: postgres
+    detect: [{ package: pkg:npm/@prisma/client }]
+    collections:
+      users: {}
+      notes: {}
+      audit_events: { about: Planned. Nothing writes it yet. }
+
+connections:
+  - { from: service:web, to: datastore:db, via: driver }

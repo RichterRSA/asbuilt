@@ -1,0 +1,5 @@
+{
+  "name": "notes",
+  "private": true,
+  "dependencies": { "@prisma/client": "6.12.0", "next": "15.5.0", "react": "19.1.0" }
+}

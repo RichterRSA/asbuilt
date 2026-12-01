@@ -34,7 +34,10 @@ The core starts the program in the repository's root and writes one JSON object 
 `files` lists the files to read, relative to `root` (an extractor may ignore files it doesn't understand). `options` is
 the extractor's configuration from the design's settings, passed through untouched.
 
-The program writes facts to standard output as JSON Lines, one fact per line, and exits 0. Standard error is a log for
+The program writes facts to standard output as JSON Lines, one fact per line, and exits 0. It also writes, for each
+kind of fact it looked for, a coverage line `{"covers":{"kind":"route","root":"web/"}}`: the kind, the folder it looked
+in (`""` for the whole repository), and for `data` optionally the `store` it reads. Coverage is what lets the diff tell
+"not in the code" from "nothing looked" (see [scan.md](scan.md)). Standard error is a log for
 people. A non-zero exit fails the scan, naming the extractor. The core ignores fact kinds it doesn't know, with a
 warning, so newer extractors work with older cores.
 
@@ -78,3 +81,25 @@ Examples, one per line on the wire:
 
 The same files give the same facts, in any order. No network, no models, no clock. That is what lets a scan run on
 every branch and be trusted when it disagrees with the design.
+
+## Built-in extractors
+
+**`nextjs`.** A Next.js app is a folder with a `next.config.*`, or a `package.json` that depends on `next`. It reports:
+
+- a `route` for each HTTP method a route handler exports (`app/**/route.ts`), however it is exported (`export function
+  GET`, `export const POST =`, `export { handler as PATCH }`, which gives `handler: "handler"`);
+- a `GET` route for each page (`app/**/page.tsx`, and pages under `pages/`), with the component's name as `handler`;
+- an `ANY` route for each API route under `pages/api/`;
+- an `action` for each export of a `"use server"` file, and for each named function whose body starts with
+  `"use server"`.
+
+Paths come from folders: route groups `(name)` and slots `@name` drop out, `[id]` is `{id}`, and `[...rest]` and
+`[[...rest]]` are `{...rest}`. Private folders (`_name`) and intercepting routes (`(.)name`) give nothing. It covers
+`route` and `action` in each app's folder.
+
+**`prisma`.** Reads the models of every `.prisma` file, then reports a `data` fact, with store
+`{ package: "pkg:npm/@prisma/client" }`, for each call of a model's client method: `x.user.findMany(…)` reads the
+`User` model's table, `x.user.update(…)` writes it. The collection is the table's real name: the model's `@@map`, or
+the model's name. The variable holding the client isn't checked, so a client passed as a parameter, or a transaction's
+`tx`, counts too. Raw SQL through `$queryRaw` and `$executeRaw` (and their `Unsafe` forms) counts for each known table
+named after `FROM`, `JOIN`, `INTO` or `UPDATE`. It covers `data` for that store, when the repository has a schema.

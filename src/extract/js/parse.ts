@@ -1,0 +1,88 @@
+import { type ParseResult, parseSync } from "oxc-parser";
+
+/** File extensions read as JavaScript or TypeScript. */
+export const JS_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
+
+/** A parsed JavaScript or TypeScript file, with a way to turn offsets into line numbers. */
+export type Parsed = {
+  file: string;
+  text: string;
+  result: ParseResult;
+  line: (offset: number) => number;
+};
+
+/** Parses a file by its extension. Syntax errors don't throw: the parser recovers and the facts it can see remain. */
+export function parse(file: string, text: string): Parsed {
+  const result = parseSync(file, text, { sourceType: "module" });
+  const starts = [0];
+  for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) starts.push(i + 1);
+  const line = (offset: number) => {
+    let low = 0;
+    let high = starts.length - 1;
+    while (low < high) {
+      const mid = (low + high + 1) >> 1;
+      if ((starts[mid] ?? 0) <= offset) low = mid;
+      else high = mid - 1;
+    }
+    return low + 1;
+  };
+  return { file, text, result, line };
+}
+
+/** A node of the syntax tree, as far as a walk needs to know. */
+export type Node = { type: string; start: number; end: number; [key: string]: unknown };
+
+export function isNode(value: unknown): value is Node {
+  return typeof value === "object" && value !== null && "type" in value && typeof value.type === "string";
+}
+
+/** Calls `visit` on every node under `root`, parents before children, in source order. */
+export function walk(root: unknown, visit: (node: Node) => void): void {
+  const stack: unknown[] = [root];
+  while (stack.length > 0) {
+    const value = stack.pop();
+    if (Array.isArray(value)) {
+      for (let i = value.length - 1; i >= 0; i--) stack.push(value[i]);
+      continue;
+    }
+    if (!isNode(value)) continue;
+    visit(value);
+    const children = Object.entries(value).filter(([key]) => key !== "parent");
+    for (let i = children.length - 1; i >= 0; i--) {
+      const child = children[i]?.[1];
+      if (typeof child === "object" && child !== null) stack.push(child);
+    }
+  }
+}
+
+/** A child node by field name, if it is one. */
+export function child(node: Node, key: string): Node | undefined {
+  const value = node[key];
+  return isNode(value) ? value : undefined;
+}
+
+/** The name of an identifier node (`foo`), or of a non-computed member's property (`x.foo`). */
+export function nameOf(node: Node | undefined): string | undefined {
+  if (node === undefined) return undefined;
+  if (node.type === "Identifier" || node.type === "PrivateIdentifier") {
+    return typeof node.name === "string" ? node.name : undefined;
+  }
+  return undefined;
+}
+
+/** For `a.b`, the property name `b` when it is written as a plain name. */
+export function memberName(node: Node | undefined): string | undefined {
+  if (node?.type !== "MemberExpression" || node.computed === true) return undefined;
+  return nameOf(child(node, "property"));
+}
+
+/** The directives at the start of a program or function body: `"use server"`, `"use client"`. */
+export function directives(body: unknown): string[] {
+  if (!Array.isArray(body)) return [];
+  const found: string[] = [];
+  for (const statement of body) {
+    if (!isNode(statement) || typeof statement.directive !== "string") break;
+    found.push(statement.directive);
+  }
+  return found;
+}

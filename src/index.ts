@@ -1,3 +1,4 @@
+export { main as cli, report } from "./cli.ts";
 export { checkDesign, type Design, type Problem } from "./design/check.ts";
 export { endpointId, slug } from "./design/ids.ts";
 export { jsonSchemas } from "./design/json-schema.ts";
@@ -17,3 +18,10 @@ export {
   TRIGGERS,
   VIA,
 } from "./design/schema.ts";
+export type { Coverage, Extracted, ExtractInput, Extractor, Store } from "./extract/extractor.ts";
+export { nextjs } from "./extract/nextjs.ts";
+export { prisma } from "./extract/prisma.ts";
+export { FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind, sortFacts } from "./facts/fact.ts";
+export { type Diff, type DiffItem, type DiffProblem, diff, type State } from "./scan/diff.ts";
+export { BUILT_INS, type Extraction, extractRepo, scanRepo } from "./scan/run.ts";
+export { buildScan, type Evidence, matchEndpoint, type Scan, type ScanEndpoint } from "./scan/scan.ts";

@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../../../../../schema/service.schema.json
+components:
+  api: { paths: [src/app/api/**] }
+  pages: { paths: [src/app/**] }
+  lib: { paths: [src/lib/**, prisma/**] }
+
+endpoints:
+  - { route: GET /api/notes, component: api, auth: user }
+  - { route: POST /api/notes, component: api, auth: user }
+  - { route: "ANY /api/notes/{id}", component: api, auth: user }
+  - { route: "POST /api/notes/{id}/share", component: api, auth: user, about: Planned. }
+  - { id: pages, route: "GET /**", component: pages }
+  - { action: archiveNote, component: pages }
+  - { action: pinNote, component: pages }
+  - { action: save, component: pages }

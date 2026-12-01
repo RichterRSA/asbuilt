@@ -1,0 +1,78 @@
+import { z } from "zod";
+
+/**
+ * Facts: what extractors report about code (see spec/facts.md). The schemas check what an extractor program writes;
+ * built-in extractors produce the same objects directly.
+ */
+
+export const FACTS_PROTOCOL = "asbuilt-facts/0.1";
+
+const At = z.object({
+  file: z.string().min(1),
+  line: z.int().min(1),
+  endLine: z.int().min(1).optional(),
+});
+
+const Store = z.union([z.object({ package: z.string() }), z.object({ env: z.string() })]);
+
+const Url = z.union([z.object({ literal: z.string() }), z.object({ env: z.string(), path: z.string().optional() })]);
+
+const bodies = {
+  route: { method: z.string(), path: z.string(), handler: z.string().optional() },
+  schedule: { name: z.string(), cron: z.string().optional(), handler: z.string().optional() },
+  subscribe: { topic: z.string(), handler: z.string().optional() },
+  action: { name: z.string(), file: z.string() },
+  publish: { topic: z.string() },
+  package: { package: z.string() },
+  http: { method: z.string().optional(), url: Url },
+  env: { name: z.string() },
+  data: { store: Store, collection: z.string(), op: z.enum(["read", "write", "delete", "index"]) },
+  import: { to: z.string() },
+} as const;
+
+export type FactKind = keyof typeof bodies;
+export const FACT_KINDS = [
+  "route",
+  "schedule",
+  "subscribe",
+  "action",
+  "publish",
+  "package",
+  "http",
+  "env",
+  "data",
+  "import",
+] as const satisfies readonly FactKind[];
+
+function fact<K extends FactKind>(kind: K) {
+  return z.looseObject({ fact: z.literal(kind), at: At, by: z.string().optional(), ...bodies[kind] });
+}
+
+export const Fact = z.discriminatedUnion("fact", [
+  fact("route"),
+  fact("schedule"),
+  fact("subscribe"),
+  fact("action"),
+  fact("publish"),
+  fact("package"),
+  fact("http"),
+  fact("env"),
+  fact("data"),
+  fact("import"),
+]);
+
+/** A fact as an extractor makes it; the core fills in `by`. */
+export type Fact = z.infer<typeof Fact>;
+export type FactOf<K extends FactKind> = Extract<Fact, { fact: K }>;
+export type At = z.infer<typeof At>;
+export type DataOp = FactOf<"data">["op"];
+
+/** Facts in a fixed order, whatever order the extractors found them in. */
+export function sortFacts(facts: Fact[]): Fact[] {
+  const key = (fact: Fact) =>
+    `${fact.at.file}\u0000${String(fact.at.line).padStart(8, "0")}\u0000${JSON.stringify(fact)}`;
+  return facts
+    .map((fact) => [key(fact), fact] as const)
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([, fact]) => fact);
+}

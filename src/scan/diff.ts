@@ -1,0 +1,137 @@
+import type { Design } from "../design/check.ts";
+import { endpointId } from "../design/ids.ts";
+import type { FactKind } from "../facts/fact.ts";
+import { detects, type Evidence, type Scan } from "./scan.ts";
+
+/**
+ * Every item's state: in both, planned (design only), drift (code only), or unchecked when no extractor looked for
+ * that kind of item where it would be.
+ */
+export type State = "both" | "planned" | "drift" | "unchecked";
+
+export type DiffItem = { ref: string; state: State; detail?: string; evidence?: Evidence[] };
+
+/** Something to fix that isn't a difference of items: a misplaced route, a file claimed by two services. */
+export type DiffProblem = { message: string; file?: string; line?: number };
+
+export type Diff = { items: DiffItem[]; connections: DiffItem[]; problems: DiffProblem[] };
+
+const TRIGGER_KIND: Record<string, FactKind> = {
+  route: "route",
+  action: "action",
+  schedule: "schedule",
+  topic: "subscribe",
+};
+
+/** Compares a design with a scan of its code. */
+export function diff(design: Design, scan: Scan): Diff {
+  const items: DiffItem[] = [];
+  const problems: DiffProblem[] = [];
+
+  for (const [id, designed] of Object.entries(design.system.services)) {
+    const found = scan.services[id];
+    const scanned = design.system.repos?.[designed.repo ?? ""]?.scan !== false;
+    items.push({ ref: `service:${id}`, state: !scanned ? "unchecked" : (found?.files ?? 0) > 0 ? "both" : "planned" });
+    const file = design.services[id];
+    for (const component of Object.keys(file?.components ?? {})) {
+      const files = found?.components[component]?.files ?? 0;
+      items.push({
+        ref: `component:${id}/${component}`,
+        state: !scanned ? "unchecked" : files > 0 ? "both" : "planned",
+      });
+    }
+    const designedIds = new Set<string>();
+    for (const endpoint of file?.endpoints ?? []) {
+      const endpointRef = endpointId(endpoint);
+      designedIds.add(endpointRef);
+      const kind =
+        TRIGGER_KIND[endpoint.route ? "route" : endpoint.action ? "action" : endpoint.schedule ? "schedule" : "topic"];
+      const hit = found?.endpoints[endpointRef];
+      const checked = scanned && kind !== undefined && (found?.checked.includes(kind) ?? false);
+      const state: State = hit !== undefined ? "both" : checked ? "planned" : "unchecked";
+      const item: DiffItem = { ref: `endpoint:${id}/${endpointRef}`, state };
+      if (hit?.covers !== undefined) item.detail = `covers ${hit.covers.length}`;
+      if (hit !== undefined) item.evidence = hit.evidence;
+      items.push(item);
+    }
+    for (const [endpointRef, hit] of Object.entries(found?.endpoints ?? {})) {
+      for (const where of hit.misplaced ?? []) {
+        problems.push({
+          message: `${where.value} falls under ${hit.value} (endpoint:${id}/${endpointRef}) of component ${hit.component}, but its file is in ${where.component}.`,
+          file: where.file,
+          line: where.line,
+        });
+      }
+      if (designedIds.has(endpointRef)) continue;
+      items.push({ ref: `endpoint:${id}/${endpointRef}`, state: "drift", detail: hit.value, evidence: hit.evidence });
+    }
+  }
+
+  const dataCovers = scan.covers.filter((cover) => cover.kind === "data");
+  const dataChecked = (detect: Parameters<typeof detects>[0]) =>
+    dataCovers.some((cover) => cover.store === undefined || detects(detect, cover.store));
+  for (const [id, designed] of Object.entries(design.system.datastores ?? {})) {
+    const found = scan.datastores[id];
+    const checked = dataChecked(designed.detect);
+    items.push({ ref: `datastore:${id}`, state: found !== undefined ? "both" : checked ? "planned" : "unchecked" });
+    if (designed.collections === undefined) continue;
+    for (const name of Object.keys(designed.collections)) {
+      const hit = found?.collections[name];
+      const item: DiffItem = {
+        ref: `collection:${id}/${name}`,
+        state: hit !== undefined ? "both" : checked ? "planned" : "unchecked",
+      };
+      if (hit !== undefined) {
+        item.detail = hit.ops.join(", ");
+        item.evidence = hit.evidence;
+      }
+      items.push(item);
+    }
+    for (const [name, hit] of Object.entries(found?.collections ?? {})) {
+      if (Object.hasOwn(designed.collections, name)) continue;
+      items.push({
+        ref: `collection:${id}/${name}`,
+        state: "drift",
+        detail: hit.ops.join(", "),
+        evidence: hit.evidence,
+      });
+    }
+  }
+  for (const [id, found] of Object.entries(scan.datastores)) {
+    if (!id.startsWith("~")) continue;
+    items.push({ ref: `datastore:${id}`, state: "drift", evidence: found.evidence });
+  }
+  for (const id of Object.keys(design.system.externals ?? {}))
+    items.push({ ref: `external:${id}`, state: "unchecked" });
+
+  for (const conflict of scan.conflicts) {
+    problems.push({ message: `In more than one service: ${conflict.services.join(", ")}.`, file: conflict.file });
+  }
+
+  return { items, connections: compareConnections(design, scan, dataChecked), problems };
+}
+
+function compareConnections(
+  design: Design,
+  scan: Scan,
+  dataChecked: (detect: Parameters<typeof detects>[0]) => boolean,
+): DiffItem[] {
+  const checked = (to: string) => {
+    const [kind, id = ""] = to.split(":");
+    return kind === "datastore" && dataChecked(design.system.datastores?.[id]?.detect);
+  };
+  const found = new Map(scan.connections.map((connection) => [`${connection.from} ${connection.to}`, connection]));
+  const result: DiffItem[] = [];
+  const designed = new Set<string>();
+  for (const connection of design.system.connections ?? []) {
+    const key = `${connection.from} ${connection.to}`;
+    designed.add(key);
+    const hit = found.get(key);
+    const state: State = hit !== undefined ? "both" : checked(connection.to) ? "planned" : "unchecked";
+    result.push(hit === undefined ? { ref: key, state } : { ref: key, state, evidence: hit.evidence });
+  }
+  for (const [key, hit] of found) {
+    if (!designed.has(key)) result.push({ ref: key, state: "drift", evidence: hit.evidence });
+  }
+  return result;
+}
