@@ -3,7 +3,7 @@ import { z } from "zod";
 /** The format version this code reads and writes. */
 export const FORMAT_VERSION = "0.1";
 
-/** An id chosen by a person: lower case, digits and hyphens, starting with a letter. */
+/** A name used as an id (a service, a component) or an endpoint's id: lower case, digits and hyphens. */
 export const Id = z
   .string()
   .regex(/^[a-z][a-z0-9-]{0,62}$/, "An id is lower case letters, digits and hyphens, starting with a letter.");
@@ -11,11 +11,16 @@ export const Id = z
 export const REF_KINDS = ["service", "external", "datastore", "component", "endpoint", "collection"] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 
+/** A collection's real name, as the code uses it: `orders`, `syncLog`, `public.invoices`. */
+const CollectionName = z
+  .string()
+  .regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/, "A collection name: letters, digits, underscores, dots and hyphens.");
+
 /** `kind:id` for top-level items, `kind:parent/id` for items inside a service or datastore. */
 const Ref = z
   .string()
   .regex(
-    /^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint|collection):[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/,
+    /^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint):[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$|^collection:[a-z][a-z0-9-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/,
     "A reference is kind:id (service, external, datastore) or kind:parent/id (component, endpoint, collection).",
   );
 
@@ -63,13 +68,13 @@ const External = item({ name: z.string().optional(), detect: Detect, about: Abou
 
 export const DATASTORE_KINDS = ["relational", "document", "key-value", "blob", "queue", "search", "other"] as const;
 
-const Collection = item({ name: z.string().min(1).optional(), about: About });
+const Collection = item({ about: About });
 
 const Datastore = item({
   kind: z.enum(DATASTORE_KINDS),
   engine: z.string().optional(),
   detect: Detect.optional(),
-  collections: z.record(Id, Collection).optional(),
+  collections: z.record(CollectionName, Collection).optional(),
   about: About,
 });
 
@@ -98,6 +103,7 @@ export const AUTH = ["none", "user", "service", "signature", "key", "other"] as 
 export const TRIGGERS = ["route", "schedule", "topic"] as const;
 
 const Endpoint = item({
+  id: Id.optional(),
   route: Route.optional(),
   schedule: z.string().min(1).optional(),
   topic: z.string().min(1).optional(),
@@ -116,8 +122,9 @@ const Component = item({ paths: Globs, about: About });
 
 export const ServiceFile = item({
   components: z.record(Id, Component).optional(),
-  endpoints: z.record(Id, Endpoint).optional(),
+  endpoints: z.array(Endpoint).optional(),
   connections: z.array(Connection).optional(),
 });
 export type ServiceFile = z.infer<typeof ServiceFile>;
 export type Connection = z.infer<typeof Connection>;
+export type Endpoint = z.infer<typeof Endpoint>;

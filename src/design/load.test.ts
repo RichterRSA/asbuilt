@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { routeKey } from "./check.ts";
+import { endpointId } from "./ids.ts";
 import { jsonSchemas } from "./json-schema.ts";
 import { type Loaded, loadDesign } from "./load.ts";
 
@@ -15,7 +16,7 @@ services:
 externals:
   sendgrid: { detect: [{ package: pkg:npm/@sendgrid/mail }] }
 datastores:
-  main: { kind: document, collections: { orders: {} } }
+  main: { kind: document, collections: { orders: {}, syncLog: {} } }
 connections:
   - { from: service:api, to: external:sendgrid }
 `;
@@ -23,7 +24,7 @@ connections:
 const API = `components:
   routes: { paths: [api/routes/**] }
 endpoints:
-  get-order: { route: "GET /orders/{id}", component: routes }
+  - { route: "GET /orders/{id}", component: routes }
 `;
 
 /** Writes a design folder from file name to contents and loads it. */
@@ -43,9 +44,13 @@ describe("loadDesign", () => {
     const loaded = await loadDesign(join(ROOT, "examples/shop/docs/design"));
     expect(problems(loaded)).toEqual([]);
     expect(loaded.ok && Object.keys(loaded.design.services)).toEqual(["api"]);
-    expect(loaded.ok && loaded.design.services.api?.endpoints?.["refund-order"]?.route).toBe(
-      "POST /orders/{id}/refund",
-    );
+    expect(loaded.ok && loaded.design.services.api?.endpoints?.map(endpointId)).toEqual([
+      "get-orders-id",
+      "post-orders",
+      "post-webhooks-payment",
+      "post-orders-id-refund",
+      "schedule-send-daily-digest",
+    ]);
   });
 
   it("loads a minimal design", async () => {
@@ -63,7 +68,7 @@ describe("loadDesign", () => {
   it("needs exactly one trigger per endpoint", async () => {
     const loaded = await load({
       "system.yaml": SYSTEM,
-      "services/api.yaml": `${API}  both: { route: GET /a, schedule: nightly, component: routes }\n  neither: { component: routes }\n`,
+      "services/api.yaml": `${API}  - { route: GET /a, schedule: nightly, component: routes }\n  - { component: routes }\n`,
     });
     expect(problems(loaded)).toEqual([
       { file: "services/api.yaml", line: 5, message: "An endpoint has exactly one trigger: route, schedule or topic." },
@@ -82,10 +87,12 @@ describe("loadDesign", () => {
   - { from: service:api, to: external:sendgrid }
   - { from: service:api, to: component:api/routes }
 `,
-      "services/api.yaml": `${API}  same-order: { route: "GET /orders/:orderId", component: routes }
-  nightly: { schedule: nightly, component: jobs }
+      "services/api.yaml": `${API}  - { route: "GET /orders/:orderId", component: routes }
+  - { schedule: nightly, component: jobs }
+  - { id: schedule-nightly, topic: nightly, component: routes }
+  - { topic: syncLog, component: routes }
 connections:
-  - { from: component:api/routes, to: collection:main/orders }
+  - { from: component:api/routes, to: collection:main/syncLog }
   - { from: component:api/routes, to: collection:main/invoices }
 `,
       "services/billing.yaml": "components: {}\n",
@@ -94,9 +101,10 @@ connections:
       { file: "system.yaml", line: 11, message: "Nothing is called external:stripe." },
       { file: "system.yaml", line: 12, message: "This pair is already connected." },
       { file: "system.yaml", line: 13, message: "A connection here can't reach a component." },
-      { file: "services/api.yaml", line: 5, message: 'Same route as "get-order".' },
+      { file: "services/api.yaml", line: 5, message: "Same route as GET /orders/{id}." },
       { file: "services/api.yaml", line: 6, message: 'No component "jobs" in this service.' },
-      { file: "services/api.yaml", line: 9, message: "Nothing is called collection:main/invoices." },
+      { file: "services/api.yaml", line: 7, message: 'It has the id "schedule-nightly", already used.' },
+      { file: "services/api.yaml", line: 11, message: "Nothing is called collection:main/invoices." },
       { file: "services/billing.yaml", line: 1, message: 'No service "billing" in system.yaml.' },
     ]);
   });

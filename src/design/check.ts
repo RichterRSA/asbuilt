@@ -1,3 +1,4 @@
+import { endpointId } from "./ids.ts";
 import type { Connection, ServiceFile, SystemFile } from "./schema.ts";
 
 /** A design that passed its schemas, before the checks across files. */
@@ -6,7 +7,7 @@ export type Design = { system: SystemFile; services: Record<string, ServiceFile>
 /** Something wrong with a design, at a field of a file (`path` as keys and list indexes from the file's root). */
 export type Problem = { file: string; path: (string | number)[]; message: string };
 
-/** The checks a schema can't express: references resolve, ids belong where they are used, pairs are unique. */
+/** The checks a schema can't express: references resolve, ids are unique and belong where they are used. */
 export function checkDesign(design: Design): Problem[] {
   const problems: Problem[] = [];
   const system = design.system;
@@ -32,24 +33,28 @@ export function checkDesign(design: Design): Problem[] {
       problems.push({ file: name, path: [], message: `No service "${serviceId}" in system.yaml.` });
       continue;
     }
+    const ids = new Set<string>();
     const routes = new Map<string, string>();
-    for (const [id, endpoint] of Object.entries(file.endpoints ?? {})) {
+    (file.endpoints ?? []).forEach((endpoint, index) => {
+      const id = endpointId(endpoint);
       if (!Object.hasOwn(file.components ?? {}, endpoint.component)) {
         problems.push({
           file: name,
-          path: ["endpoints", id, "component"],
+          path: ["endpoints", index, "component"],
           message: `No component "${endpoint.component}" in this service.`,
         });
       }
       const key = endpoint.route === undefined ? undefined : routeKey(endpoint.route);
-      if (key !== undefined) {
-        const other = routes.get(key);
-        if (other !== undefined) {
-          problems.push({ file: name, path: ["endpoints", id, "route"], message: `Same route as "${other}".` });
-        }
-        routes.set(key, id);
+      const other = key === undefined ? undefined : routes.get(key);
+      if (key !== undefined && other !== undefined) {
+        problems.push({ file: name, path: ["endpoints", index, "route"], message: `Same route as ${other}.` });
+      } else if (ids.has(id)) {
+        const where = endpoint.id === undefined ? "Its trigger gives" : "It has";
+        problems.push({ file: name, path: ["endpoints", index], message: `${where} the id "${id}", already used.` });
       }
-    }
+      ids.add(id);
+      if (key !== undefined && endpoint.route !== undefined) routes.set(key, endpoint.route);
+    });
     checkConnections(
       file.connections ?? [],
       name,
@@ -99,7 +104,7 @@ function resolver(design: Design): (ref: string) => boolean {
   }
   for (const [service, file] of Object.entries(design.services)) {
     for (const id of Object.keys(file.components ?? {})) known.add(`component:${service}/${id}`);
-    for (const id of Object.keys(file.endpoints ?? {})) known.add(`endpoint:${service}/${id}`);
+    for (const endpoint of file.endpoints ?? []) known.add(`endpoint:${service}/${endpointId(endpoint)}`);
   }
   return (ref) => known.has(ref);
 }

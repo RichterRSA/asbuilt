@@ -50,15 +50,18 @@ Every fact has:
 
 | Kind | Fields | Example |
 | --- | --- | --- |
-| `route` | `method`, `path`, `request?`, `response?` | A handler for `POST /orders`. `request` and `response` are JSON Schemas when the extractor can read them from validation code |
-| `schedule` | `name`, `cron?` | A timer or cron registration |
-| `subscribe` | `topic` | A handler for a queue or topic |
+| `route` | `method`, `path`, `handler?`, `request?`, `response?` | A handler for `POST /orders`. `request` and `response` are JSON Schemas when the extractor can read them from validation code |
+| `schedule` | `name`, `cron?`, `handler?` | A timer or cron registration |
+| `subscribe` | `topic`, `handler?` | A handler for a queue or topic |
 | `publish` | `topic` | Code that sends to a queue or topic |
 | `package` | `package` (a purl) | Use of a package that matters: an SDK, a driver. Not every import |
 | `http` | `method?`, `url` | An outbound HTTP call. `url` is `{ literal }` or `{ env, path? }` when built from an environment variable |
 | `env` | `name` | A read of an environment variable |
 | `data` | `store`, `collection`, `op` | Access to a collection or table. `store` is `{ package }` or `{ env }`, whatever identifies the client; `op` is `read`, `write`, `delete` or `index` |
 | `import` | `to` | This file imports `to`, another file in the repo |
+
+`handler` is the name of the function that handles the trigger, when it has one (`orderRoutes.createOrder`, or the
+function's own name). It is what lets the diff recognise a renamed route: same handler, new path.
 
 Examples, one per line on the wire:
 

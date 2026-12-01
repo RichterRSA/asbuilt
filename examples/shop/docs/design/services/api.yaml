@@ -7,15 +7,14 @@ components:
   server: { paths: [api/src/**] }
 
 endpoints:
-  get-order: { route: "GET /orders/{id}", component: routes, auth: user }
-  create-order: { route: POST /orders, component: routes, auth: user }
-  payment-hook: { route: POST /webhooks/payment, component: routes, auth: signature }
-  refund-order:
-    route: "POST /orders/{id}/refund"
+  - { route: "GET /orders/{id}", component: routes, auth: user }
+  - { route: POST /orders, component: routes, auth: user }
+  - { route: POST /webhooks/payment, component: routes, auth: signature }
+  - route: "POST /orders/{id}/refund"
     component: routes
     auth: user
     about: Planned. Refunds through the payment provider and marks the order refunded.
-  daily-digest: { schedule: sendDailyDigest, cron: "0 7 * * *", component: jobs }
+  - { schedule: sendDailyDigest, cron: "0 7 * * *", component: jobs }
 
 connections:
   - { from: component:api/server, to: component:api/routes }

@@ -31,8 +31,8 @@ A **scan** is what the code does, in the same shape as the design. The core buil
     "api": {
       "components": { "routes": { "evidence": [ ... ] } },
       "endpoints": {
-        "create-order": { "route": "POST /orders", "component": "routes", "evidence": [ ... ] },
-        "~POST /admin/reindex": { "route": "POST /admin/reindex", "component": "routes", "evidence": [ ... ] }
+        "post-orders": { "route": "POST /orders", "component": "routes", "evidence": [ ... ] },
+        "post-admin-reindex": { "route": "POST /admin/reindex", "component": "routes", "evidence": [ ... ] }
       }
     }
   },
@@ -43,13 +43,24 @@ A **scan** is what the code does, in the same shape as the design. The core buil
 }
 ```
 
-Endpoints found in the code take the design's id when their match key matches a designed endpoint, and a provisional
-`~` id otherwise.
+Endpoints found in the code take the id of the designed endpoint their match key matches, or the id their trigger makes
+(see [design.md](design.md#ids-and-references)). Only targets the design doesn't know, which have no name to make an
+id from, get a provisional `~` id.
 
 ## The diff
 
 Comparing a design with a scan gives every item and connection one state: **both**, **planned** (design only) or
 **drift** (code only). Inner connections of a service are compared only when its service file declares some.
+
+**Likely renames.** Given the previous scan, an endpoint that is now planned (in the design, gone from the code) and one
+that is now drift (in the code, not in the design) are reported as a likely rename when they share a service, a kind of
+trigger and a handler, or, for handlers with no name (inline functions are common), a file where they are the only
+such pair. Accepting it changes the design entry's trigger and writes its old id into it, so the endpoint
+keeps its history:
+
+```yaml
+  - { id: post-webhooks-payment, route: POST /hooks/payfast, component: routes }
+```
 
 `asbuilt check` exits non-zero when the diff has drift, or, given a list of planned items for a branch, when any of them
 is still missing. Tools decide whether that blocks a merge or only warns.

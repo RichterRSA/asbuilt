@@ -30,12 +30,28 @@ a first-line comment:
 
 ## Ids and references
 
-Every item has an **id** chosen by a person: lower case letters, digits and hyphens, starting with a letter, at most 63
-characters (`bc-sync`, `invoice-webhook`). An id is unique among items of its kind in its scope, and it survives renames:
-other tools link comments, history and discussions to it.
+Every item has an **id**: what history, comments and other tools link to. Nobody has to choose one.
 
-The scanner never assigns ids. It finds items by their **match key** (below), and an item found in the code that matches
-nothing in the design gets a provisional id starting with `~` until someone adds it to the design.
+- **Services, externals, datastores and components** are named by their key in the file (`api`, `sendgrid`). The name is
+  the id: lower case letters, digits and hyphens, starting with a letter, at most 63 characters.
+- **Collections** are keyed by their real name, as the code uses it (`orders`, `syncLog`). The name is the id and the
+  match key.
+- **Endpoints** are a list. Each may carry an `id`; without one, its id is made from its trigger (below):
+  `GET /orders/{id}/refund` is `get-orders-id-refund`, the schedule `sendDailyDigest` is `schedule-send-daily-digest`,
+  the topic `order.placed` is `topic-order-placed`.
+
+The scanner finds items by their **match key**, never by id: a route, a schedule name, a topic, a collection name, path
+globs. An item found in the code takes the id of the design item it matches, or the id its trigger makes.
+
+**Keeping an id across a rename.** A made id changes when its trigger does, which would cut the item off from its
+history. So whatever changes a trigger, a person or a tool, writes the old id into the entry:
+
+```yaml
+  - { id: post-webhooks-payment, route: POST /hooks/payfast, component: routes }
+```
+
+Tools do this for you: the diff reports a likely rename (see [scan.md](scan.md)), and accepting it writes the line
+above. An `id` is also how to give an endpoint a better name, if you want one; it is never required.
 
 A **reference** names an item and its kind:
 
@@ -46,7 +62,7 @@ A **reference** names an item and its kind:
 | `datastore:<datastore>` | a datastore |
 | `component:<service>/<component>` | a component of a service |
 | `endpoint:<service>/<endpoint>` | an endpoint of a service |
-| `collection:<datastore>/<collection>` | a collection (or table, bucket, topic) of a datastore |
+| `collection:<datastore>/<name>` | a collection (or table, bucket, topic) of a datastore, by its real name |
 
 ## system.yaml
 
@@ -85,7 +101,7 @@ datastores:
     collections:
       orders: {}
       customers: {}
-      sync-log: { name: syncLog }
+      syncLog: {}
 
 connections:
   - { from: service:web, to: service:api, via: http }
@@ -125,7 +141,7 @@ error once the scan sees a file matched by two.
 | `kind` | yes | `relational`, `document`, `key-value`, `blob`, `queue`, `search`, `other` |
 | `engine` | no | Free text: `postgres`, `mongodb`, `azure-blob`, `rabbitmq` |
 | `detect` | no | How to recognise access to it |
-| `collections` | no | Map of id to `{ name?, about? }`: its tables, collections, containers or topics. `name` is the real name when it differs from the id; it is the match key |
+| `collections` | no | Map of real name to `{ about? }`: its tables, collections, containers or topics. The name is the match key |
 
 **`connections`**: a list of `{ from, to, via?, about? }`. `from` and `to` are references to services, externals or
 datastores. `via` is `http`, `sdk`, `driver`, `queue`, `import` or `other`. A connection has no id: the pair `from`,
@@ -154,11 +170,11 @@ components:
   jobs:    { paths: [api/src/jobs/**] }
 
 endpoints:
-  get-order:      { route: GET /orders/{id}, component: routes, auth: user }
-  create-order:   { route: POST /orders, component: routes, auth: user }
-  payment-hook:   { route: POST /webhooks/payment, component: routes, auth: signature }
-  refund-order:   { route: POST /orders/{id}/refund, component: routes, auth: user }
-  daily-digest:   { schedule: sendDailyDigest, cron: "0 7 * * *", component: jobs }
+  - { route: "GET /orders/{id}", component: routes, auth: user }
+  - { route: POST /orders, component: routes, auth: user }
+  - { route: POST /webhooks/payment, component: routes, auth: signature }
+  - { route: "POST /orders/{id}/refund", component: routes, auth: user }
+  - { schedule: sendDailyDigest, cron: "0 7 * * *", component: jobs }
 
 connections:      # optional; see below
   - { from: component:api/routes, to: component:api/data }
@@ -168,7 +184,7 @@ connections:      # optional; see below
 **`components`**: map of id to `{ paths, about? }`. Globs as for services, and every component's files lie inside its
 service's `paths`. A file belongs to the first component, in file order, whose globs match it.
 
-**`endpoints`**: map of id to an item with exactly one **trigger**, which is its match key:
+**`endpoints`**: a list of items, each with exactly one **trigger**, which is its match key:
 
 | Trigger | Matches | Example |
 | --- | --- | --- |
@@ -179,8 +195,9 @@ service's `paths`. A file belongs to the first component, in file order, whose g
 Path parameters are written `{name}`; the scan treats `:id`, `{id}`, `[id]` and `<id>` alike, and compares paths
 without regard to the parameter names.
 
-Other endpoint fields: `component` (required, an id in this file), `auth` (`none`, `user`, `service`, `signature`,
-`key`, `other`), `cron` (for schedules; shown, not matched), `about`.
+Other endpoint fields: `component` (required, an id in this file), `id` (optional; see Ids), `auth` (`none`, `user`,
+`service`, `signature`, `key`, `other`), `cron` (for schedules; shown, not matched), `about`. Two endpoints of a service
+can't share an id or a route.
 
 **`connections`**: as in `system.yaml`, between components of this service and the things it uses (components,
 services, externals, datastores, collections). Inner connections are optional. When a service file has none, the scan's

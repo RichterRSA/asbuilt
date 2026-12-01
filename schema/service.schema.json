@@ -33,14 +33,14 @@
       }
     },
     "endpoints": {
-      "type": "object",
-      "propertyNames": {
-        "type": "string",
-        "pattern": "^[a-z][a-z0-9-]{0,62}$"
-      },
-      "additionalProperties": {
+      "type": "array",
+      "items": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
           "route": {
             "type": "string",
             "pattern": "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|ANY) \\/\\S*$"
@@ -91,11 +91,11 @@
         "properties": {
           "from": {
             "type": "string",
-            "pattern": "^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint|collection):[a-z][a-z0-9-]*\\/[a-z][a-z0-9-]*$"
+            "pattern": "^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint):[a-z][a-z0-9-]*\\/[a-z][a-z0-9-]*$|^collection:[a-z][a-z0-9-]*\\/[A-Za-z0-9_][A-Za-z0-9_.-]*$"
           },
           "to": {
             "type": "string",
-            "pattern": "^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint|collection):[a-z][a-z0-9-]*\\/[a-z][a-z0-9-]*$"
+            "pattern": "^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint):[a-z][a-z0-9-]*\\/[a-z][a-z0-9-]*$|^collection:[a-z][a-z0-9-]*\\/[A-Za-z0-9_][A-Za-z0-9_.-]*$"
           },
           "via": {
             "type": "string",

@@ -7,7 +7,7 @@ Its design (`docs/design/`) and its code disagree on purpose:
 
 | Item | State |
 | --- | --- |
-| `endpoint:api/refund-order` | planned: designed, not built yet |
+| `endpoint:api/post-orders-id-refund` | planned: designed, not built yet |
 | `POST /admin/reindex` | drift: built, not in the design |
 | `https://api.fx-rates.example` | drift: an outside system the design doesn't know |
 | Everything else | both |
