@@ -20,8 +20,10 @@ export {
 } from "./design/schema.ts";
 export type { Coverage, Extracted, ExtractInput, Extractor, Store } from "./extract/extractor.ts";
 export { fastify } from "./extract/fastify.ts";
+export { imports } from "./extract/imports.ts";
 export { kysely } from "./extract/kysely.ts";
 export { nextjs } from "./extract/nextjs.ts";
+export { outbound } from "./extract/outbound.ts";
 export { prisma } from "./extract/prisma.ts";
 export { FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind, sortFacts } from "./facts/fact.ts";
 export { type Diff, type DiffItem, type DiffProblem, diff, type State } from "./scan/diff.ts";

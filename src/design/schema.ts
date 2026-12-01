@@ -93,6 +93,7 @@ export const SystemFile = item({
   system: Id,
   about: About,
   repos: z.record(Id, Repo).optional(),
+  ignore: Globs.optional(),
   services: z.record(Id, Service),
   externals: z.record(Id, External).optional(),
   datastores: z.record(Id, Datastore).optional(),

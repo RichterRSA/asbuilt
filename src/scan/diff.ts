@@ -1,7 +1,9 @@
 import type { Design } from "../design/check.ts";
 import { endpointId } from "../design/ids.ts";
+import type { Connection } from "../design/schema.ts";
 import type { FactKind } from "../facts/fact.ts";
-import { detects, type Evidence, type Scan } from "./scan.ts";
+import { detectKinds } from "./detect.ts";
+import { detects, type Evidence, type Scan, type ScanConnection } from "./scan.ts";
 
 /**
  * Every item's state: in both, planned (design only), drift (code only), or unchecked when no extractor looked for
@@ -101,37 +103,84 @@ export function diff(design: Design, scan: Scan): Diff {
     if (!id.startsWith("~")) continue;
     items.push({ ref: `datastore:${id}`, state: "drift", evidence: found.evidence });
   }
-  for (const id of Object.keys(design.system.externals ?? {}))
-    items.push({ ref: `external:${id}`, state: "unchecked" });
+  const looked = new Set(scan.covers.map((cover) => cover.kind));
+  const externalChecked = (id: string) =>
+    detectKinds(design.system.externals?.[id]?.detect).some((kind) => looked.has(kind));
+  for (const id of Object.keys(design.system.externals ?? {})) {
+    const hit = scan.externals[id];
+    const state: State = hit !== undefined ? "both" : externalChecked(id) ? "planned" : "unchecked";
+    items.push(
+      hit === undefined ? { ref: `external:${id}`, state } : { ref: `external:${id}`, state, evidence: hit.evidence },
+    );
+  }
+  for (const [id, found] of Object.entries(scan.externals)) {
+    if (id.startsWith("~")) items.push({ ref: `external:${id}`, state: "drift", evidence: found.evidence });
+  }
 
   for (const conflict of scan.conflicts) {
     problems.push({ message: `In more than one service: ${conflict.services.join(", ")}.`, file: conflict.file });
   }
 
-  return { items, connections: compareConnections(design, scan, dataChecked), problems };
+  // Whether the code was looked at for a connection: its `from` service's files were read for the kind of fact that
+  // would show it.
+  const serviceLooked = (ref: string, kinds: readonly FactKind[]) => {
+    const service = scan.services[(ref.split(":")[1] ?? "").split("/")[0] ?? ""];
+    return kinds.some((kind) => service?.checked.includes(kind) ?? false);
+  };
+  const checked = (connection: Connection) => {
+    const [kind, id = ""] = connection.to.split(":");
+    const parent = id.split("/")[0] ?? "";
+    switch (kind) {
+      case "datastore":
+        return dataChecked(design.system.datastores?.[id]?.detect);
+      case "collection":
+        return dataChecked(design.system.datastores?.[parent]?.detect);
+      case "external":
+        return (
+          externalChecked(id) && serviceLooked(connection.from, detectKinds(design.system.externals?.[id]?.detect))
+        );
+      case "component":
+        return serviceLooked(connection.from, ["import"]);
+      case "service": {
+        if (connection.via === undefined || connection.via === "import")
+          return serviceLooked(connection.from, ["import"]);
+        const kinds = detectKinds(design.system.services[id]?.detect);
+        return kinds.length > 0 && serviceLooked(connection.from, kinds);
+      }
+      default:
+        return false;
+    }
+  };
+  const connections = compareConnections(design.system.connections ?? [], scan.connections, checked, () => true);
+  for (const [id, file] of Object.entries(design.services)) {
+    const designed = file.connections ?? [];
+    // Connections inside a service are compared for the kinds of target its design names: a design that draws
+    // components' imports is told of an undrawn one, one that doesn't draw them isn't.
+    const kinds = new Set(designed.map((connection) => connection.to.split(":")[0]));
+    const found = scan.inner.filter((connection) => connection.from.startsWith(`component:${id}/`));
+    connections.push(...compareConnections(designed, found, checked, (to) => kinds.has(to.split(":")[0])));
+  }
+  return { items, connections, problems };
 }
 
 function compareConnections(
-  design: Design,
-  scan: Scan,
-  dataChecked: (detect: Parameters<typeof detects>[0]) => boolean,
+  designed: readonly Connection[],
+  found: readonly ScanConnection[],
+  checked: (connection: Connection) => boolean,
+  compared: (to: string) => boolean,
 ): DiffItem[] {
-  const checked = (to: string) => {
-    const [kind, id = ""] = to.split(":");
-    return kind === "datastore" && dataChecked(design.system.datastores?.[id]?.detect);
-  };
-  const found = new Map(scan.connections.map((connection) => [`${connection.from} ${connection.to}`, connection]));
+  const index = new Map(found.map((connection) => [`${connection.from} ${connection.to}`, connection]));
   const result: DiffItem[] = [];
-  const designed = new Set<string>();
-  for (const connection of design.system.connections ?? []) {
+  const keys = new Set<string>();
+  for (const connection of designed) {
     const key = `${connection.from} ${connection.to}`;
-    designed.add(key);
-    const hit = found.get(key);
-    const state: State = hit !== undefined ? "both" : checked(connection.to) ? "planned" : "unchecked";
+    keys.add(key);
+    const hit = index.get(key);
+    const state: State = hit !== undefined ? "both" : checked(connection) ? "planned" : "unchecked";
     result.push(hit === undefined ? { ref: key, state } : { ref: key, state, evidence: hit.evidence });
   }
-  for (const [key, hit] of found) {
-    if (!designed.has(key)) result.push({ ref: key, state: "drift", evidence: hit.evidence });
+  for (const [key, hit] of index) {
+    if (!keys.has(key) && compared(hit.to)) result.push({ ref: key, state: "drift", evidence: hit.evidence });
   }
   return result;
 }

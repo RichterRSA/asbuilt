@@ -148,4 +148,70 @@ describe("buildScan and diff", () => {
     expect(scan.summary).toEqual({ files: 2, facts: 1, outside: 1 });
     expect(diff(d, scan).problems).toEqual([{ message: "In more than one service: a, b.", file: "src/shared/x.ts" }]);
   });
+
+  it("finds externals by their hints, and compares a service's inner connections for the kinds it draws", () => {
+    const d = design(
+      {
+        asbuilt: "0.1",
+        system: "s",
+        ignore: ["**/*.test.ts"],
+        services: { api: { kind: "service", paths: ["api/**"] } },
+        externals: {
+          mail: { detect: [{ host: "*.mail.example" }] },
+          pay: { detect: [{ env: "PAY_URL" }] },
+          sms: { detect: [{ package: "pkg:npm/sms" }] },
+        },
+        datastores: { db: { kind: "relational", detect: [{ package: "pkg:npm/kysely" }] } },
+        connections: [
+          { from: "service:api", to: "external:mail" },
+          { from: "service:api", to: "external:pay" },
+          { from: "service:api", to: "external:sms" },
+        ],
+      },
+      {
+        api: {
+          components: { routes: { paths: ["api/routes/**"] }, clients: { paths: ["api/clients/**"] } },
+          connections: [
+            { from: "component:api/routes", to: "component:api/clients" },
+            { from: "component:api/clients", to: "external:mail" },
+          ],
+        },
+      },
+    );
+    const http = (literal: string, file: string): Fact => ({ fact: "http", url: { literal }, at: at(file), by: "t" });
+    const facts: Fact[] = [
+      http("https://api.mail.example/send", "api/clients/mail.ts"),
+      http("https://unknown.example/x", "api/clients/other.ts"),
+      http("https://unknown.example/y", "api/clients/other.test.ts"),
+      { fact: "env", name: "PAY_URL", at: at("api/config.ts"), by: "t" },
+      { fact: "import", to: "api/clients/mail.ts", at: at("api/routes/a.ts"), by: "t" },
+      { fact: "import", to: "api/routes/a.ts", at: at("api/clients/mail.ts"), by: "t" },
+      {
+        fact: "data",
+        store: { package: "pkg:npm/kysely" },
+        collection: "t",
+        op: "read",
+        at: at("api/routes/a.ts"),
+        by: "t",
+      },
+    ];
+    const covers: Coverage[] = ["http", "env", "import", "package"].map((kind) => ({ kind, root: "api/" }) as Coverage);
+    const result = diff(d, buildScan(d, ["api/routes/a.ts", "api/clients/mail.ts"], facts, covers));
+    const connections = Object.fromEntries(result.connections.map((item) => [item.ref, item.state]));
+    expect(states(result)["external:mail"]).toBe("both");
+    expect(states(result)["external:pay"]).toBe("both");
+    expect(states(result)["external:sms"]).toBe("planned");
+    expect(states(result)["external:~host:unknown.example"]).toBe("drift");
+    expect(connections).toEqual({
+      "service:api external:mail": "both",
+      "service:api external:pay": "both",
+      "service:api external:sms": "planned",
+      "service:api datastore:db": "drift",
+      "service:api external:~host:unknown.example": "drift",
+      "component:api/routes component:api/clients": "both",
+      "component:api/clients external:mail": "both",
+      "component:api/clients component:api/routes": "drift",
+      "component:api/clients external:~host:unknown.example": "drift",
+    });
+  });
 });

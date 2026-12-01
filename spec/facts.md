@@ -103,3 +103,31 @@ Paths come from folders: route groups `(name)` and slots `@name` drop out, `[id]
 the model's name. The variable holding the client isn't checked, so a client passed as a parameter, or a transaction's
 `tx`, counts too. Raw SQL through `$queryRaw` and `$executeRaw` (and their `Unsafe` forms) counts for each known table
 named after `FROM`, `JOIN`, `INTO` or `UPDATE`. It covers `data` for that store, when the repository has a schema.
+
+**`fastify`.** A package that depends on `fastify` is a server. It reports a `route` for each call of
+`<anything>.get(path, …)` (and `head`, `post`, `put`, `patch`, `delete`, `options`, and `all` as `ANY`) whose path is
+a string starting with `/` or `*`, and whose handler is in the call: a function as the last argument, or an options
+object with a `handler`. `<anything>.route({ method, url, handler })` counts too. The receiver isn't checked, so
+routes registered on an instance passed in as a parameter count. `:id` is `{id}` and a trailing `*` is `{...}`. A
+`register` prefix isn't applied yet. It covers `route` in each such package's folder.
+
+**`kysely`.** In a package that depends on `kysely`, reports a `data` fact, with store `{ package: "pkg:npm/kysely" }`,
+for each query builder call that names a table in a string: `selectFrom` and the joins read, `insertInto`,
+`replaceInto`, `updateTable` and `mergeInto` write, `deleteFrom` deletes. The collection is the name as written, without
+its alias (`"engine.jobs as j"` is `engine.jobs`). When the package has a database interface (`interface DB`, as
+kysely-codegen writes it), only its tables count, and `sql` templates count for the tables their text names. It covers
+`data` for that store in each such package's folder.
+
+**`imports`.** Every `import`, `export … from`, `require(…)` and `import(…)` with a string. A relative one found among
+the repository's files is an `import` fact to that file; one of the repository's own packages (by its `package.json`
+name) is an `import` fact to that `package.json`; any other package is a `package` fact. Node's own modules are left
+out. It covers `import` and `package` in each package's folder (the repository's root package only when it is the only
+one).
+
+**`outbound`.** `fetch(url, …)` is an `http` fact when the file states the URL: a string, a template or a `+` starting
+with one, a `const` of the file holding one, or `process.env.X`. A module-level `const` or a parameter default holding an
+absolute URL is an `http` fact with no method: a stated base URL. An `env` fact is a read of `process.env.X`,
+`process.env["X"]` or `import.meta.env.X`; in a file that reads `process.env` or names `ProcessEnv`, as a config module
+does, any read of an upper-case name with an underscore (`e.API_URL`), and such a key of an object literal (a schema's
+`API_URL: z.string()`), count too. It covers `http` and `env` where `imports` covers `import`.
+

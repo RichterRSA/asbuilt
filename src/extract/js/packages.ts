@@ -53,3 +53,13 @@ export function filesOf(input: ExtractInput, dir: string, nested: readonly strin
     (file) => file.startsWith(dir) && !file.includes("node_modules/") && !inner.some((other) => file.startsWith(other)),
   );
 }
+
+/**
+ * The folders a JavaScript extractor can say it looked through: each package's. The repository's own root package
+ * counts only when it is the only one: in a monorepo, the root holds tooling, and its folder is everyone's, including
+ * code in other languages that no JavaScript extractor reads.
+ */
+export function coveredRoots(packages: readonly RepoPackage[]): string[] {
+  const dirs = packages.map((pkg) => pkg.dir);
+  return dirs.length > 1 ? dirs.filter((dir) => dir !== "") : dirs;
+}

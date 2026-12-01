@@ -132,6 +132,13 @@ connections:
 Code shared between services is a service of kind `library`. A file belongs to one service: overlapping `paths` are an
 error once the scan sees a file matched by two.
 
+**`ignore`**: globs of files that belong to no service, even where a service's `paths` match them: tests, fixtures,
+generated code. What they do isn't evidence for the design: a table only a test reads isn't in use.
+
+```yaml
+ignore: ["**/*.test.ts", "**/testing/**"]
+```
+
 **`externals`**: map of id to `{ name?, about?, detect? }`. An outside system: an API, a SaaS, another team's service.
 An external that only calls in (a cron outside the repo, a webhook sender) has nothing in the code to detect, so
 `detect` is optional.
@@ -157,7 +164,7 @@ A list of matchers; code matches the item if it matches any of them.
 | --- | --- |
 | `{ package: <purl> }` | Use of a package, named by [Package URL](https://github.com/package-url/purl-spec) without a version: `pkg:npm/@sendgrid/mail`, `pkg:pypi/sendgrid`, `pkg:nuget/SendGrid` |
 | `{ env: <NAME> }` | A URL or connection string read from this environment variable |
-| `{ host: <host> }` | A literal URL with this host (`api.sendgrid.com`) |
+| `{ host: <host> }` | A literal URL with this host (`api.sendgrid.com`). `*.` at the start matches any subdomain (`*.sendgrid.com`) |
 
 Detect hints exist for what the scanner can't see on its own, such as a URL built at runtime from configuration. They
 are data, never code, so a new hint never needs a new extractor.

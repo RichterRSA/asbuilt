@@ -4,6 +4,7 @@ import { isPattern, routeKey, routeMatches, specificity } from "../design/routes
 import type { Detect, Endpoint } from "../design/schema.ts";
 import type { Coverage, Store } from "../extract/extractor.ts";
 import type { DataOp, Fact, FactKind, FactOf } from "../facts/fact.ts";
+import { targetsOf } from "./detect.ts";
 import { type Place, placement } from "./place.ts";
 
 /** Where a fact was seen, so a viewer can open the line. */
@@ -44,6 +45,8 @@ export type Scan = {
   commit?: string;
   services: Record<string, ScanService>;
   datastores: Record<string, ScanDatastore>;
+  /** Externals the code reaches, by id; a provisional `~host:…` one for a host no external's detect hints name. */
+  externals: Record<string, { evidence: Evidence[] }>;
   connections: ScanConnection[];
   /** Inner connections: from a component to a collection or another item. */
   inner: ScanConnection[];
@@ -78,6 +81,7 @@ export function buildScan(design: Design, files: readonly string[], facts: Fact[
     asbuilt: "0.1",
     services,
     datastores: {},
+    externals: {},
     connections: [],
     inner: [],
     covers,
@@ -107,6 +111,29 @@ export function buildScan(design: Design, files: readonly string[], facts: Fact[
       if (where.component !== undefined) {
         const from = `component:${where.service}/${where.component}`;
         connect(scan.inner, from, `collection:${store}/${fact.collection}`, evidence);
+      }
+    } else if (fact.fact === "package" || fact.fact === "http" || fact.fact === "env") {
+      for (const target of targetsOf(design, fact, where.service)) {
+        if (target.startsWith("external:")) {
+          const id = target.slice("external:".length);
+          const external = scan.externals[id] ?? { evidence: [] };
+          scan.externals[id] = external;
+          external.evidence.push(evidence);
+        }
+        connect(scan.connections, `service:${where.service}`, target, evidence);
+        // An environment variable is read where the configuration is, not where it is used.
+        if (where.component !== undefined && fact.fact !== "env") {
+          connect(scan.inner, `component:${where.service}/${where.component}`, target, evidence);
+        }
+      }
+    } else if (fact.fact === "import") {
+      const to = place(fact.to);
+      if (to === undefined) continue;
+      if (to.service !== where.service) {
+        connect(scan.connections, `service:${where.service}`, `service:${to.service}`, evidence);
+      } else if (where.component !== undefined && to.component !== undefined && to.component !== where.component) {
+        const from = `component:${where.service}/${where.component}`;
+        connect(scan.inner, from, `component:${to.service}/${to.component}`, evidence);
       }
     }
   }

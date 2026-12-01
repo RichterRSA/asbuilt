@@ -4,14 +4,16 @@ import { join, relative, sep } from "node:path";
 import type { Design } from "../design/check.ts";
 import type { Coverage, Extractor } from "../extract/extractor.ts";
 import { fastify } from "../extract/fastify.ts";
+import { imports } from "../extract/imports.ts";
 import { kysely } from "../extract/kysely.ts";
 import { nextjs } from "../extract/nextjs.ts";
+import { outbound } from "../extract/outbound.ts";
 import { prisma } from "../extract/prisma.ts";
 import { type Fact, sortFacts } from "../facts/fact.ts";
 import { buildScan, type Scan } from "./scan.ts";
 
 /** The extractors that ship with asbuilt. Each reports nothing for code it doesn't recognise. */
-export const BUILT_INS: readonly Extractor[] = [nextjs, prisma, fastify, kysely];
+export const BUILT_INS: readonly Extractor[] = [nextjs, prisma, fastify, kysely, imports, outbound];
 
 export type Extraction = { files: string[]; facts: Fact[]; covers: Coverage[]; commit?: string };
 

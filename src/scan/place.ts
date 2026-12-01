@@ -12,7 +12,7 @@ export type Placement = {
 
 /**
  * Places files by the design's globs: a file belongs to the one service whose `paths` match it, and within it to the
- * first component that matches. Services of repos that aren't scanned place nothing.
+ * first component that matches. Files the design ignores, and services of repos that aren't scanned, place nothing.
  */
 export function placement(design: Design): Placement {
   const scanned = (repo: string | undefined) => repo === undefined || design.system.repos?.[repo]?.scan !== false;
@@ -26,8 +26,10 @@ export function placement(design: Design): Placement {
         match: picomatch(paths, { dot: true }),
       })),
     }));
+  const ignored = picomatch(design.system.ignore ?? [], { dot: true });
   const conflicts = new Map<string, string[]>();
   const place = (file: string): Place | undefined => {
+    if (ignored(file)) return undefined;
     const owners = services.filter((service) => service.match(file));
     const owner = owners[0];
     if (owner === undefined) return undefined;
