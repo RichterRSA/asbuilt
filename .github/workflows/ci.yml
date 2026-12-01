@@ -15,6 +15,6 @@ jobs:
       - run: pnpm test
       - run: pnpm lint
       - run: pnpm build
-      # The package as npm would ship it: its files, and the CLI from dist/.
+      # The package as npm would ship it: its files, and the command.
       - run: npm pack --dry-run
-      - run: node dist/cli.js check examples/shop || test $? -eq 1
+      - run: node bin/asbuilt.js check examples/shop || test $? -eq 1

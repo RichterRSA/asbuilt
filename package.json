@@ -28,9 +28,10 @@
     "./schema/*": "./schema/*"
   },
   "bin": {
-    "asbuilt": "./dist/cli.js"
+    "asbuilt": "bin/asbuilt.js"
   },
   "files": [
+    "bin",
     "dist",
     "schema",
     "spec"
