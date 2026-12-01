@@ -38,7 +38,11 @@ function item<T extends z.ZodRawShape>(shape: T) {
   return z.looseObject(shape).superRefine((value, ctx) => {
     for (const key of Object.keys(value)) {
       if (!Object.hasOwn(shape, key) && !key.startsWith("x-")) {
-        ctx.addIssue({ code: "custom", message: `Unknown field "${key}".`, path: [key] });
+        // In `{ about: one, two }` YAML reads `two` as a second field, which is easy to miss.
+        const hint = key.includes(" ")
+          ? " If it is part of a sentence, quote the sentence: inside { } a comma starts a new field."
+          : "";
+        ctx.addIssue({ code: "custom", message: `Unknown field "${key}".${hint}`, path: [key] });
       }
     }
   });
@@ -64,7 +68,7 @@ const Service = item({
   about: About,
 });
 
-const External = item({ name: z.string().optional(), detect: Detect, about: About });
+const External = item({ name: z.string().optional(), detect: Detect.optional(), about: About });
 
 export const DATASTORE_KINDS = ["relational", "document", "key-value", "blob", "queue", "search", "other"] as const;
 
@@ -97,24 +101,43 @@ export type SystemFile = z.infer<typeof SystemFile>;
 const METHOD = "(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|ANY)";
 const Route = z
   .string()
-  .regex(new RegExp(`^${METHOD} /\\S*$`), "A route is a method (or ANY) and a path: POST /orders/{id}/refund.");
+  .regex(new RegExp(`^${METHOD} /\\S*$`), "A route is a method (or ANY) and a path: POST /orders/{id}/refund.")
+  .refine(
+    (route) => route.split("/").every((segment) => !segment.includes("*") || segment === "*" || segment === "**"),
+    "A wildcard is a whole path segment: * for one segment, ** for any number.",
+  );
+
+/** A server action: its exported name, or `file#name` when two files export the same name. */
+const Action = z
+  .string()
+  .regex(
+    /^([^\s#]+#)?[A-Za-z_$][\w$]*$/,
+    "An action is a function name, or file#name: src/app/login/actions.ts#login.",
+  );
 
 export const AUTH = ["none", "user", "service", "signature", "key", "other"] as const;
-export const TRIGGERS = ["route", "schedule", "topic"] as const;
+export const TRIGGERS = ["route", "schedule", "topic", "action"] as const;
+/** The kinds of auth a role can narrow. */
+const ROLE_AUTH: readonly string[] = ["user", "service"];
 
 const Endpoint = item({
   id: Id.optional(),
   route: Route.optional(),
   schedule: z.string().min(1).optional(),
   topic: z.string().min(1).optional(),
+  action: Action.optional(),
   cron: z.string().optional(),
   component: Id,
   auth: z.enum(AUTH).optional(),
+  role: Id.optional(),
   about: About,
 }).superRefine((value, ctx) => {
   const given = TRIGGERS.filter((trigger) => value[trigger] !== undefined);
   if (given.length !== 1) {
-    ctx.addIssue({ code: "custom", message: "An endpoint has exactly one trigger: route, schedule or topic." });
+    ctx.addIssue({ code: "custom", message: "An endpoint has exactly one trigger: route, schedule, topic or action." });
+  }
+  if (value.role !== undefined && (value.auth === undefined || !ROLE_AUTH.includes(value.auth))) {
+    ctx.addIssue({ code: "custom", message: "A role needs auth: user or auth: service.", path: ["role"] });
   }
 });
 

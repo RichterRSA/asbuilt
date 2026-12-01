@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { routeKey } from "./check.ts";
 import { endpointId } from "./ids.ts";
 import { jsonSchemas } from "./json-schema.ts";
 import { type Loaded, loadDesign } from "./load.ts";
@@ -71,8 +70,71 @@ describe("loadDesign", () => {
       "services/api.yaml": `${API}  - { route: GET /a, schedule: nightly, component: routes }\n  - { component: routes }\n`,
     });
     expect(problems(loaded)).toEqual([
-      { file: "services/api.yaml", line: 5, message: "An endpoint has exactly one trigger: route, schedule or topic." },
-      { file: "services/api.yaml", line: 6, message: "An endpoint has exactly one trigger: route, schedule or topic." },
+      {
+        file: "services/api.yaml",
+        line: 5,
+        message: "An endpoint has exactly one trigger: route, schedule, topic or action.",
+      },
+      {
+        file: "services/api.yaml",
+        line: 6,
+        message: "An endpoint has exactly one trigger: route, schedule, topic or action.",
+      },
+    ]);
+  });
+
+  it("hints at quoting when a comma split a sentence into fields", async () => {
+    const loaded = await load({
+      "system.yaml": SYSTEM,
+      "services/api.yaml": API.replace("routes: {", "routes: { about: Handlers, then more,"),
+    });
+    expect(problems(loaded)).toEqual([
+      {
+        file: "services/api.yaml",
+        line: 2,
+        message:
+          'Unknown field "then more". If it is part of a sentence, quote the sentence: inside { } a comma starts a new field.',
+      },
+    ]);
+  });
+
+  it("takes actions, route patterns, roles, and externals with nothing to detect", async () => {
+    const loaded = await load({
+      "system.yaml": `${SYSTEM.replace("externals:\n", "externals:\n  cron: { about: Outside the repo. }\n")}  - { from: external:cron, to: service:api }\n`,
+      "services/api.yaml": `${API}  - { route: "ANY /api/admin/**", component: routes, auth: user, role: admin }
+  - { action: deleteUser, component: routes, auth: user, role: admin }
+  - { action: "src/app/login/actions.ts#login", component: routes, auth: none }
+`,
+    });
+    expect(problems(loaded)).toEqual([]);
+    expect(loaded.ok && loaded.design.services.api?.endpoints?.map(endpointId)).toEqual([
+      "get-orders-id",
+      "any-api-admin",
+      "action-delete-user",
+      "action-src-app-login-actions-ts-login",
+    ]);
+  });
+
+  it("refuses partial wildcards, bad action names and roles without user auth", async () => {
+    const loaded = await load({
+      "system.yaml": SYSTEM,
+      "services/api.yaml": `${API}  - { route: "GET /api/admin*", component: routes }
+  - { action: "delete user", component: routes }
+  - { route: GET /reports, component: routes, auth: key, role: admin }
+`,
+    });
+    expect(problems(loaded)).toEqual([
+      {
+        file: "services/api.yaml",
+        line: 5,
+        message: "A wildcard is a whole path segment: * for one segment, ** for any number.",
+      },
+      {
+        file: "services/api.yaml",
+        line: 6,
+        message: "An action is a function name, or file#name: src/app/login/actions.ts#login.",
+      },
+      { file: "services/api.yaml", line: 7, message: "A role needs auth: user or auth: service." },
     ]);
   });
 
@@ -131,15 +193,6 @@ connections:
     expect(problems(await load({}))).toEqual([
       { file: "system.yaml", line: undefined, message: "system.yaml is missing." },
     ]);
-  });
-});
-
-describe("routeKey", () => {
-  it("writes every parameter style the same way", () => {
-    const key = "GET /orders/{}/lines/{}";
-    for (const route of ["GET /orders/{id}/lines/{n}", "GET /orders/:id/lines/:n", "GET /orders/[id]/lines/<n>"]) {
-      expect(routeKey(route)).toBe(key);
-    }
   });
 });
 

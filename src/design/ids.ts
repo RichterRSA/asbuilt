@@ -6,13 +6,15 @@ const MAX = 63;
 /**
  * An endpoint's id: the one written in the design, or else one made from its trigger, so nobody has to choose one.
  * `GET /orders/{id}/refund` is `get-orders-id-refund`; the schedule `sendDailyDigest` is `schedule-send-daily-digest`;
- * the topic `order.placed` is `topic-order-placed`. A made id changes with its trigger, so a tool that changes a
+ * the topic `order.placed` is `topic-order-placed`; the action `deleteUser` is `action-delete-user`; the pattern
+ * `ANY /api/admin/**` is `any-api-admin`. A made id changes with its trigger, so a tool that changes a
  * trigger writes the old id into the design to keep the item's identity.
  */
 export function endpointId(endpoint: Endpoint): string {
   if (endpoint.id !== undefined) return endpoint.id;
   if (endpoint.route !== undefined) return slug(endpoint.route);
   if (endpoint.schedule !== undefined) return slug(`schedule ${endpoint.schedule}`);
+  if (endpoint.action !== undefined) return slug(`action ${endpoint.action}`);
   return slug(`topic ${endpoint.topic ?? ""}`);
 }
 

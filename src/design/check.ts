@@ -1,4 +1,5 @@
 import { endpointId } from "./ids.ts";
+import { routeKey } from "./routes.ts";
 import type { Connection, ServiceFile, SystemFile } from "./schema.ts";
 
 /** A design that passed its schemas, before the checks across files. */
@@ -107,11 +108,4 @@ function resolver(design: Design): (ref: string) => boolean {
     for (const endpoint of file.endpoints ?? []) known.add(`endpoint:${service}/${endpointId(endpoint)}`);
   }
   return (ref) => known.has(ref);
-}
-
-/** A route as compared: the method, and the path with every parameter written `{}`. */
-export function routeKey(route: string): string {
-  const [method = "", path = ""] = route.split(" ", 2);
-  const params = /\{[^}]*\}|\[[^\]]*\]|<[^>]*>|:[A-Za-z_][A-Za-z0-9_]*/g;
-  return `${method} ${path.replace(params, "{}")}`;
 }

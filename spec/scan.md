@@ -10,7 +10,11 @@ A **scan** is what the code does, in the same shape as the design. The core buil
 1. **Place each file.** A file belongs to the service whose `paths` match it, and within that to the first component
    that matches. A file matched by two services is an error. A file matched by none is outside the system and its facts
    are dropped, with a count in the scan's summary.
-2. **Endpoints.** `route`, `schedule` and `subscribe` facts become endpoints of the file's service and component.
+2. **Endpoints.** `route`, `schedule`, `subscribe` and `action` facts become endpoints of the file's service and
+   component. A route covered by a route pattern in the design takes that pattern's id (see
+   [design.md](design.md#servicesidyaml)); the pattern is in both as long as it covers at least one route. A route
+   matched to an endpoint of a different component than the file it is in is reported as **misplaced**, so a broad
+   pattern (`GET /**` for pages) can't quietly swallow routes that belong elsewhere.
 3. **Targets.** Each `package`, `http`, `data` and `publish` fact is resolved to what it reaches, using the design's
    detect hints and collection names:
    - a service, external or datastore whose `detect` matches;

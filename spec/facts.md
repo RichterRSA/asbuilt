@@ -53,6 +53,7 @@ Every fact has:
 | `route` | `method`, `path`, `handler?`, `request?`, `response?` | A handler for `POST /orders`. `request` and `response` are JSON Schemas when the extractor can read them from validation code |
 | `schedule` | `name`, `cron?`, `handler?` | A timer or cron registration |
 | `subscribe` | `topic`, `handler?` | A handler for a queue or topic |
+| `action` | `name`, `file` | A function the client calls directly, such as an export of a `"use server"` file |
 | `publish` | `topic` | Code that sends to a queue or topic |
 | `package` | `package` (a purl) | Use of a package that matters: an SDK, a driver. Not every import |
 | `http` | `method?`, `url` | An outbound HTTP call. `url` is `{ literal }` or `{ env, path? }` when built from an environment variable |

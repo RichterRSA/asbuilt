@@ -218,9 +218,6 @@
             "type": "string"
           }
         },
-        "required": [
-          "detect"
-        ],
         "additionalProperties": false,
         "patternProperties": {
           "^x-": {}

@@ -53,6 +53,10 @@
             "type": "string",
             "minLength": 1
           },
+          "action": {
+            "type": "string",
+            "pattern": "^([^\\s#]+#)?[A-Za-z_$][\\w$]*$"
+          },
           "cron": {
             "type": "string"
           },
@@ -70,6 +74,10 @@
               "key",
               "other"
             ]
+          },
+          "role": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
           },
           "about": {
             "type": "string"

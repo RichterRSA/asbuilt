@@ -132,7 +132,9 @@ connections:
 Code shared between services is a service of kind `library`. A file belongs to one service: overlapping `paths` are an
 error once the scan sees a file matched by two.
 
-**`externals`**: map of id to `{ name?, about?, detect }`. An outside system: an API, a SaaS, another team's service.
+**`externals`**: map of id to `{ name?, about?, detect? }`. An outside system: an API, a SaaS, another team's service.
+An external that only calls in (a cron outside the repo, a webhook sender) has nothing in the code to detect, so
+`detect` is optional.
 
 **`datastores`**: map of id to:
 
@@ -174,6 +176,7 @@ endpoints:
   - { route: POST /orders, component: routes, auth: user }
   - { route: POST /webhooks/payment, component: routes, auth: signature }
   - { route: "POST /orders/{id}/refund", component: routes, auth: user }
+  - { route: "ANY /admin/**", component: routes, auth: user, role: admin }
   - { schedule: sendDailyDigest, cron: "0 7 * * *", component: jobs }
 
 connections:      # optional; see below
@@ -191,13 +194,24 @@ service's `paths`. A file belongs to the first component, in file order, whose g
 | `route` | An HTTP method (or `ANY`) and path | `POST /orders/{id}/refund` |
 | `schedule` | A scheduled handler, by the name the framework registers it under, or the handler's name when it has none | `sendDailyDigest` |
 | `topic` | A subscription to a queue or topic, by its name | `order-placed` |
+| `action` | A function the client calls directly, such as a Next.js server action, by its exported name. When two files export the same name, `file#name` | `deleteUser` |
 
 Path parameters are written `{name}`; the scan treats `:id`, `{id}`, `[id]` and `<id>` alike, and compares paths
 without regard to the parameter names.
 
-Other endpoint fields: `component` (required, an id in this file), `id` (optional; see Ids), `auth` (`none`, `user`,
-`service`, `signature`, `key`, `other`), `cron` (for schedules; shown, not matched), `about`. Two endpoints of a service
-can't share an id or a route.
+**Route patterns.** A path segment `*` matches any one segment, and `**` any number of them, including none:
+`ANY /api/admin/**` covers `POST /api/admin/tutors/promote` and `GET /api/admin`. A wildcard is always a whole
+segment. A pattern is one endpoint standing for a group: every route it covers counts as designed, so the design lists
+individual routes only where they matter. A route covered by a written route is matched to that; otherwise to the most
+specific pattern covering it (most literal segments, then fewest wildcards, then a named method over `ANY`). A pattern
+that covers nothing in the code is planned, like any other endpoint.
+
+**Auth.** `auth` says what a caller must present: `none`, `user` (a signed-in person), `service` (another system's
+credentials), `signature` (a signed request, as webhooks are), `key` (a shared secret) or `other`. `role` narrows `user`
+or `service` to a role: `{ auth: user, role: admin }`. Auth is design data for now; the scan doesn't check it yet.
+
+Other endpoint fields: `component` (required, an id in this file), `id` (optional; see Ids), `cron` (for schedules;
+shown, not matched), `about`. Two endpoints of a service can't share an id or a route.
 
 **`connections`**: as in `system.yaml`, between components of this service and the things it uses (components,
 services, externals, datastores, collections). Inner connections are optional. When a service file has none, the scan's
@@ -215,6 +229,18 @@ There is no status field. Every state comes from comparing the design with a sca
 
 A **proposal** is a change to the design that is not merged: a branch or a pull request. Approving a design change is
 merging it; from then on its new items show as planned until the code catches up.
+
+## Writing it
+
+YAML's short `{ … }` form suits one-line items, but a comma inside it starts a new field, so text with commas must be
+quoted: `{ about: "Pages, components and CSS." }`. Longer text reads better in the indented form, where commas are
+safe:
+
+```yaml
+  pages:
+    paths: [src/app/**]
+    about: Pages, their client components, shared components and CSS.
+```
 
 ## Extensions
 
