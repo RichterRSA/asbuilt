@@ -2,6 +2,9 @@
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { loadDesign } from "./design/load.ts";
+import { GitFailed } from "./git.ts";
+import { checkAgainst, failsCheck } from "./scan/base.ts";
+import type { Change } from "./scan/change.ts";
 import { type Diff, type DiffItem, diff, type State } from "./scan/diff.ts";
 import { extractRepo, scanRepo } from "./scan/run.ts";
 
@@ -11,6 +14,10 @@ const USAGE = `Usage: asbuilt <command> [repo] [--design <dir>] [--json] [--all]
   scan    the scan: what the code does, in the design's terms, as JSON
   diff    the design compared with the code
   check   the diff; exits 1 when there is drift or a problem
+
+  check --base <ref> [--markdown]
+          what the work since <ref> moved; exits 1 when it adds drift or a problem, or
+          removes designed code. --markdown writes the report for a pull request or CI summary.
 
 repo defaults to the current folder, --design to <repo>/docs/design.`;
 
@@ -22,6 +29,8 @@ export async function main(argv: string[]): Promise<number> {
       design: { type: "string" },
       json: { type: "boolean" },
       all: { type: "boolean" },
+      base: { type: "string" },
+      markdown: { type: "boolean" },
       help: { type: "boolean" },
     },
   });
@@ -40,6 +49,13 @@ export async function main(argv: string[]): Promise<number> {
     console.error(`No command "${command}".\n\n${USAGE}`);
     return 2;
   }
+  if (values.base !== undefined) {
+    if (command !== "check") {
+      console.error(`--base goes with check.\n\n${USAGE}`);
+      return 2;
+    }
+    return checkBase(root, values.base, values);
+  }
   const loaded = await loadDesign(resolve(root, values.design ?? "docs/design"));
   if (!loaded.ok) {
     for (const problem of loaded.problems) console.error(`${problem.file}:${problem.line ?? 1}: ${problem.message}`);
@@ -55,6 +71,74 @@ export async function main(argv: string[]): Promise<number> {
   else console.log(report(result, values.all === true));
   const failed = result.items.some((item) => item.state === "drift") || result.problems.length > 0;
   return command === "check" && failed ? 1 : 0;
+}
+
+async function checkBase(
+  root: string,
+  ref: string,
+  values: { design?: string | undefined; json?: boolean | undefined; markdown?: boolean | undefined },
+): Promise<number> {
+  let checked: Awaited<ReturnType<typeof checkAgainst>>;
+  try {
+    checked = await checkAgainst(root, ref, values.design === undefined ? {} : { design: values.design });
+  } catch (error) {
+    if (!(error instanceof GitFailed)) throw error;
+    console.error(`No base ${ref}: ${error.message}`);
+    return 2;
+  }
+  if (!checked.ok) {
+    for (const problem of checked.problems) console.error(`${problem.file}:${problem.line ?? 1}: ${problem.message}`);
+    return 2;
+  }
+  if (values.json === true) console.log(JSON.stringify(checked, null, 2));
+  else console.log(changeReport(checked.change, checked.base, values.markdown === true));
+  return failsCheck(checked.change) ? 1 : 0;
+}
+
+const MOVES: [keyof Change, string, (change: Change) => string[]][] = [
+  ["drift", "New drift: in the code, not the design", (c) => c.drift.map(line)],
+  ["removed", "Removed: in the design, gone from the code", (c) => c.removed.map(line)],
+  ["problems", "New problems", (c) => c.problems.map(problemLine)],
+  ["built", "Built: planned, now in the code", (c) => c.built.map(line)],
+  ["resolved", "Drift resolved", (c) => c.resolved.map(line)],
+];
+
+/** What a change moved, for people: as text, or as Markdown for a pull request or a CI summary. */
+export function changeReport(
+  change: Change,
+  base: { ref: string; commit: string; designed: boolean },
+  markdown: boolean,
+): string {
+  const failed = failsCheck(change);
+  const counts = MOVES.map(([key]) => `${key} ${change[key].length}`).join(", ");
+  const against = `${base.ref} (${base.commit.slice(0, 7)})${base.designed ? "" : ", which has no design that loads"}`;
+  const verdict = failed
+    ? "This change moves the code away from the design."
+    : "Nothing here moves the code away from the design.";
+  const lines: string[] = markdown
+    ? [
+        `### asbuilt: ${failed ? "the design and the code part" : "in step with the design"}`,
+        "",
+        `Against ${against}: ${counts}. ${verdict}`,
+      ]
+    : [`Against ${against}`, counts, "", verdict];
+  for (const [, heading, list] of MOVES) {
+    const entries = list(change);
+    if (entries.length === 0) continue;
+    if (markdown) lines.push("", `**${heading}** (${entries.length})`, "", ...entries.map((entry) => `- \`${entry}\``));
+    else lines.push("", `${heading} (${entries.length})`, ...entries.map((entry) => `  ${entry}`));
+  }
+  if (failed) {
+    const fix = "Add what's new to docs/design, or take it out of the code; a removal stays until the design drops it.";
+    lines.push("", markdown ? `_${fix}_` : fix);
+  }
+  return lines.join("\n");
+}
+
+function problemLine(problem: Diff["problems"][number]): string {
+  const where =
+    problem.file === undefined ? "" : `${problem.file}${problem.line === undefined ? "" : `:${problem.line}`}  `;
+  return `${where}${problem.message}`;
 }
 
 const HEADINGS: [State, string][] = [
@@ -80,11 +164,7 @@ export function report(result: Diff, all: boolean): string {
   }
   if (result.problems.length > 0) {
     lines.push("", `Problems (${result.problems.length})`);
-    for (const problem of result.problems) {
-      const where =
-        problem.file === undefined ? "" : `${problem.file}${problem.line === undefined ? "" : `:${problem.line}`}  `;
-      lines.push(`  ${where}${problem.message}`);
-    }
+    for (const problem of result.problems) lines.push(`  ${problemLine(problem)}`);
   }
   return lines.join("\n");
 }

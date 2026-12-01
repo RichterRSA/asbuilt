@@ -46,7 +46,8 @@ connections:
 
 ```
 npx @richterrsa/asbuilt diff            # the design in docs/design compared with the code here
-npx @richterrsa/asbuilt check           # the same; exits 1 on drift, for CI
+npx @richterrsa/asbuilt check           # the same; exits 1 on drift
+npx @richterrsa/asbuilt check --base origin/main   # only what the work since main moved, for CI
 npx @richterrsa/asbuilt facts           # what the extractors found
 ```
 
@@ -61,6 +62,18 @@ In the code, not the design (2)
 In the design, not the code (2)
   endpoint:web/post-api-notes-id-share
   collection:db/audit_events
+```
+
+## In CI
+
+`check --base <ref>` checks the code at the base too, in a temporary worktree, and fails only on what the change
+itself does: drift it adds, designed code it removes, design problems it brings. Drift the base already had doesn't
+fail every pull request, and planned items never fail. `--markdown` writes the report for a job summary:
+
+```yaml
+- uses: actions/checkout@v4
+  with: { fetch-depth: 0 }          # the base commit has to be there
+- run: npx @richterrsa/asbuilt@0.2.0 check --base origin/${{ github.base_ref }} --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 ## As a library

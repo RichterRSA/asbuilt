@@ -106,7 +106,15 @@ asbuilt facts [repo]                      the facts, as JSON Lines
 asbuilt scan  [repo] [--design <dir>]     the scan, as JSON
 asbuilt diff  [repo] [--design <dir>]     the diff: drift, planned and problems in full; --all lists the rest
 asbuilt check [repo] [--design <dir>]     the diff; exits 1 on drift or a problem
+asbuilt check [repo] --base <ref> [--markdown]
+                                          what the work since <ref> moved; exits 1 when it adds drift or a
+                                          problem, or removes designed code
 ```
+
+With `--base`, the commit `<ref>` names is checked out into a temporary worktree of the repository and checked too,
+and the two diffs are compared: new drift, removed (in both before, planned now), new problems, built (planned before,
+in both now) and resolved drift. Only the first three fail. A base with no design, or one that doesn't load, counts as
+an empty design. The design must load at the head; when it doesn't, or `<ref>` isn't a commit, the command exits 2.
 
 The files scanned are those git tracks or would track (so `.gitignore` applies), or every file outside `.git` and
 `node_modules` when the folder isn't a repository. Tools decide whether a failed check blocks a merge or only warns.

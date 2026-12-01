@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { lstat, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import type { Design } from "../design/check.ts";
@@ -12,6 +11,7 @@ import { outbound } from "../extract/outbound.ts";
 import { prisma } from "../extract/prisma.ts";
 import { type Fact, sortFacts } from "../facts/fact.ts";
 import { guardedReader, MAX_FILE_BYTES } from "../files.ts";
+import { tryGit } from "../git.ts";
 import { type Diff, diff } from "./diff.ts";
 import { buildScan, type Scan } from "./scan.ts";
 
@@ -47,7 +47,7 @@ export async function extractRepo(root: string, extractors: readonly Extractor[]
     for (const fact of result.facts) facts.push({ ...fact, by: fact.by ?? extractor.id });
     covers.push(...result.covers);
   }
-  const commit = git(root, ["rev-parse", "--short", "HEAD"]);
+  const commit = tryGit(root, ["rev-parse", "--short", "HEAD"]);
   const extraction: Extraction = { files, facts: sortFacts(facts), covers };
   if (commit !== undefined) extraction.commit = commit.trim();
   return extraction;
@@ -79,7 +79,7 @@ export async function checkRepo(
 }
 
 async function listFiles(root: string): Promise<string[]> {
-  const listed = git(root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);
+  const listed = tryGit(root, ["ls-files", "--cached", "--others", "--exclude-standard", "-z"]);
   if (listed !== undefined) return [...new Set(listed.split("\0").filter((file) => file !== ""))].sort();
   const files: string[] = [];
   const visit = async (dir: string) => {
@@ -92,18 +92,4 @@ async function listFiles(root: string): Promise<string[]> {
   };
   await visit(root);
   return files.sort();
-}
-
-function git(root: string, args: string[]): string | undefined {
-  try {
-    // A repository's own config can name programs for git to run (core.fsmonitor); none of them is wanted here.
-    return execFileSync("git", ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args], {
-      cwd: root,
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      maxBuffer: 1 << 28,
-    });
-  } catch {
-    return undefined;
-  }
 }

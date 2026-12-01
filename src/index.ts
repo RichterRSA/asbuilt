@@ -1,4 +1,4 @@
-export { main as cli, report } from "./cli.ts";
+export { changeReport, main as cli, report } from "./cli.ts";
 export { checkDesign, type Design, type Problem } from "./design/check.ts";
 export { endpointId, slug } from "./design/ids.ts";
 export { jsonSchemas } from "./design/json-schema.ts";
@@ -27,6 +27,7 @@ export { outbound } from "./extract/outbound.ts";
 export { prisma } from "./extract/prisma.ts";
 export { FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind, sortFacts } from "./facts/fact.ts";
 export { guardedReader, MAX_FILE_BYTES, NotReadable } from "./files.ts";
+export { type BaseChecked, checkAgainst, failsCheck } from "./scan/base.ts";
 export { type Change, compareDiffs, unchanged } from "./scan/change.ts";
 export { type Diff, type DiffItem, type DiffProblem, diff, type State } from "./scan/diff.ts";
 export { BUILT_INS, type Checked, checkRepo, type Extraction, extractRepo, scanRepo } from "./scan/run.ts";
