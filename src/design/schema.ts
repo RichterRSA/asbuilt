@@ -1,0 +1,123 @@
+import { z } from "zod";
+
+/** The format version this code reads and writes. */
+export const FORMAT_VERSION = "0.1";
+
+/** An id chosen by a person: lower case, digits and hyphens, starting with a letter. */
+export const Id = z
+  .string()
+  .regex(/^[a-z][a-z0-9-]{0,62}$/, "An id is lower case letters, digits and hyphens, starting with a letter.");
+
+export const REF_KINDS = ["service", "external", "datastore", "component", "endpoint", "collection"] as const;
+export type RefKind = (typeof REF_KINDS)[number];
+
+/** `kind:id` for top-level items, `kind:parent/id` for items inside a service or datastore. */
+const Ref = z
+  .string()
+  .regex(
+    /^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint|collection):[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$/,
+    "A reference is kind:id (service, external, datastore) or kind:parent/id (component, endpoint, collection).",
+  );
+
+const About = z.string().optional();
+const Globs = z.array(z.string().min(1)).min(1);
+const EnvName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "An environment variable name.");
+const Purl = z
+  .string()
+  .regex(/^pkg:[a-z0-9.+-]+(\/@?[^@\s/]+)+$/, "A package URL without a version, such as pkg:npm/@sendgrid/mail.");
+
+/**
+ * An object whose unknown fields are errors, except those starting with `x-`, which belong to tools built on asbuilt.
+ */
+function item<T extends z.ZodRawShape>(shape: T) {
+  return z.looseObject(shape).superRefine((value, ctx) => {
+    for (const key of Object.keys(value)) {
+      if (!Object.hasOwn(shape, key) && !key.startsWith("x-")) {
+        ctx.addIssue({ code: "custom", message: `Unknown field "${key}".`, path: [key] });
+      }
+    }
+  });
+}
+
+const Detect = z.array(z.union([item({ package: Purl }), item({ env: EnvName }), item({ host: z.string().min(1) })]));
+
+const Repo = item({
+  primary: z.boolean().optional(),
+  url: z.string().optional(),
+  scan: z.boolean().optional(),
+  about: About,
+});
+
+export const SERVICE_KINDS = ["service", "function", "job", "worker", "web", "cli", "library", "other"] as const;
+
+const Service = item({
+  kind: z.enum(SERVICE_KINDS),
+  paths: Globs,
+  repo: Id.optional(),
+  name: z.string().optional(),
+  detect: Detect.optional(),
+  about: About,
+});
+
+const External = item({ name: z.string().optional(), detect: Detect, about: About });
+
+export const DATASTORE_KINDS = ["relational", "document", "key-value", "blob", "queue", "search", "other"] as const;
+
+const Collection = item({ name: z.string().min(1).optional(), about: About });
+
+const Datastore = item({
+  kind: z.enum(DATASTORE_KINDS),
+  engine: z.string().optional(),
+  detect: Detect.optional(),
+  collections: z.record(Id, Collection).optional(),
+  about: About,
+});
+
+export const VIA = ["http", "sdk", "driver", "queue", "import", "other"] as const;
+
+const Connection = item({ from: Ref, to: Ref, via: z.enum(VIA).optional(), about: About });
+
+export const SystemFile = item({
+  asbuilt: z.literal(FORMAT_VERSION),
+  system: Id,
+  about: About,
+  repos: z.record(Id, Repo).optional(),
+  services: z.record(Id, Service),
+  externals: z.record(Id, External).optional(),
+  datastores: z.record(Id, Datastore).optional(),
+  connections: z.array(Connection).optional(),
+});
+export type SystemFile = z.infer<typeof SystemFile>;
+
+const METHOD = "(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|ANY)";
+const Route = z
+  .string()
+  .regex(new RegExp(`^${METHOD} /\\S*$`), "A route is a method (or ANY) and a path: POST /orders/{id}/refund.");
+
+export const AUTH = ["none", "user", "service", "signature", "key", "other"] as const;
+export const TRIGGERS = ["route", "schedule", "topic"] as const;
+
+const Endpoint = item({
+  route: Route.optional(),
+  schedule: z.string().min(1).optional(),
+  topic: z.string().min(1).optional(),
+  cron: z.string().optional(),
+  component: Id,
+  auth: z.enum(AUTH).optional(),
+  about: About,
+}).superRefine((value, ctx) => {
+  const given = TRIGGERS.filter((trigger) => value[trigger] !== undefined);
+  if (given.length !== 1) {
+    ctx.addIssue({ code: "custom", message: "An endpoint has exactly one trigger: route, schedule or topic." });
+  }
+});
+
+const Component = item({ paths: Globs, about: About });
+
+export const ServiceFile = item({
+  components: z.record(Id, Component).optional(),
+  endpoints: z.record(Id, Endpoint).optional(),
+  connections: z.array(Connection).optional(),
+});
+export type ServiceFile = z.infer<typeof ServiceFile>;
+export type Connection = z.infer<typeof Connection>;

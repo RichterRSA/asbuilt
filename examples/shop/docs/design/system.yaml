@@ -1,0 +1,38 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/system.schema.json
+asbuilt: "0.1"
+system: shop
+about: A small shop. Customers order on the site; the API keeps orders, takes payment and sends email.
+
+services:
+  api:
+    kind: service
+    paths: [api/**]
+    about: The HTTP API, and the daily digest job that runs beside it.
+    detect: [{ env: API_BASE_URL }]
+  web:
+    kind: web
+    paths: [web/**]
+    about: The customer site, in Next.js.
+
+externals:
+  sendgrid:
+    name: SendGrid
+    detect: [{ package: pkg:npm/@sendgrid/mail }]
+  payments:
+    name: Payment provider
+    detect: [{ env: PAYMENTS_BASE_URL }]
+
+datastores:
+  main:
+    kind: document
+    engine: mongodb
+    detect: [{ package: pkg:npm/mongodb }]
+    collections:
+      orders: {}
+      customers: {}
+
+connections:
+  - { from: service:web, to: service:api, via: http }
+  - { from: service:api, to: datastore:main, via: driver }
+  - { from: service:api, to: external:sendgrid, via: sdk }
+  - { from: service:api, to: external:payments, via: http }

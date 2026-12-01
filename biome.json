@@ -1,0 +1,29 @@
+{
+  "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
+  "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+  "files": { "ignoreUnknown": true, "includes": ["**", "!examples", "!schema", "!**/*.md"] },
+  "formatter": { "enabled": true, "indentStyle": "space", "indentWidth": 2, "lineWidth": 120 },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "nursery": { "noFloatingPromises": "error" },
+      "suspicious": { "noExplicitAny": "error" },
+      "performance": { "noBarrelFile": "error", "noReExportAll": "error" },
+      "style": {
+        "noDefaultExport": "error",
+        "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 400 } }
+      }
+    }
+  },
+  "overrides": [
+    { "includes": ["src/index.ts"], "linter": { "rules": { "performance": { "noBarrelFile": "off" } } } },
+    {
+      "includes": ["**/*.test.ts"],
+      "linter": {
+        "rules": { "style": { "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 800 } } } }
+      }
+    },
+    { "includes": ["**/*.config.ts"], "linter": { "rules": { "style": { "noDefaultExport": "off" } } } }
+  ]
+}

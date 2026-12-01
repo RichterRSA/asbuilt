@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "components": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "about": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paths"
+        ],
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
+      }
+    },
+    "endpoints": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9-]{0,62}$"
+      },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "route": {
+            "type": "string",
+            "pattern": "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|ANY) \\/\\S*$"
+          },
+          "schedule": {
+            "type": "string",
+            "minLength": 1
+          },
+          "topic": {
+            "type": "string",
+            "minLength": 1
+          },
+          "cron": {
+            "type": "string"
+          },
+          "component": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$"
+          },
+          "auth": {
+            "type": "string",
+            "enum": [
+              "none",
+              "user",
+              "service",
+              "signature",
+              "key",
+              "other"
+            ]
+          },
+          "about": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "component"
+        ],
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
+      }
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "pattern": "^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint|collection):[a-z][a-z0-9-]*\\/[a-z][a-z0-9-]*$"
+          },
+          "to": {
+            "type": "string",
+            "pattern": "^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint|collection):[a-z][a-z0-9-]*\\/[a-z][a-z0-9-]*$"
+          },
+          "via": {
+            "type": "string",
+            "enum": [
+              "http",
+              "sdk",
+              "driver",
+              "queue",
+              "import",
+              "other"
+            ]
+          },
+          "about": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false,
+        "patternProperties": {
+          "^x-": {}
+        }
+      }
+    }
+  },
+  "additionalProperties": false,
+  "patternProperties": {
+    "^x-": {}
+  },
+  "$id": "https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/service.schema.json",
+  "title": "asbuilt services/<id>.yaml"
+}

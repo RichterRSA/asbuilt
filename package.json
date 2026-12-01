@@ -1,0 +1,48 @@
+{
+  "name": "asbuilt",
+  "version": "0.0.0",
+  "description": "Keep an architecture design and the code it describes in step: scan the code, diff it against the design.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RichterRSA/asbuilt.git"
+  },
+  "keywords": [
+    "architecture",
+    "design",
+    "drift",
+    "c4",
+    "static-analysis",
+    "documentation"
+  ],
+  "type": "module",
+  "packageManager": "pnpm@11.15.1",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src",
+    "schema",
+    "spec",
+    "!src/**/*.test.ts"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p .",
+    "test": "vitest run",
+    "lint": "biome check .",
+    "schema": "node scripts/schema.ts"
+  },
+  "dependencies": {
+    "yaml": "2.9.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.7",
+    "@types/node": "24.19.2",
+    "typescript": "7.0.2",
+    "vitest": "5.1.0"
+  }
+}

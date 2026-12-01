@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/service.schema.json
+components:
+  routes: { paths: [api/src/routes/**], about: "HTTP handlers. Validate input with zod, then call data and clients." }
+  data: { paths: [api/src/db/**], about: The only code that touches Mongo. }
+  clients: { paths: [api/src/clients/**], about: Calls to outside systems. }
+  jobs: { paths: [api/src/jobs/**] }
+  server: { paths: [api/src/**] }
+
+endpoints:
+  get-order: { route: "GET /orders/{id}", component: routes, auth: user }
+  create-order: { route: POST /orders, component: routes, auth: user }
+  payment-hook: { route: POST /webhooks/payment, component: routes, auth: signature }
+  refund-order:
+    route: "POST /orders/{id}/refund"
+    component: routes
+    auth: user
+    about: Planned. Refunds through the payment provider and marks the order refunded.
+  daily-digest: { schedule: sendDailyDigest, cron: "0 7 * * *", component: jobs }
+
+connections:
+  - { from: component:api/server, to: component:api/routes }
+  - { from: component:api/server, to: component:api/jobs }
+  - { from: component:api/routes, to: component:api/data }
+  - { from: component:api/routes, to: component:api/clients }
+  - { from: component:api/jobs, to: component:api/data }
+  - { from: component:api/jobs, to: component:api/clients }
+  - { from: component:api/data, to: collection:main/orders }
+  - { from: component:api/data, to: collection:main/customers }
+  - { from: component:api/clients, to: external:sendgrid }
+  - { from: component:api/clients, to: external:payments }

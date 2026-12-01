@@ -1,0 +1,205 @@
+# The design format
+
+Version 0.1, draft. Anything here may change before 1.0.
+
+A design describes a system as its authors intend it: the services it is made of, the outside things it talks to, the
+data it keeps, and how they connect. It lives in the system's repository, is reviewed like code, and is compared with
+a scan of the code (see [scan.md](scan.md)). The comparison is the point: the design says what we agreed, the scan says
+what the code does, and every difference is shown.
+
+## Files
+
+```
+docs/design/
+  system.yaml          the system: repos, services, externals, datastores, connections
+  services/<id>.yaml   one per service that has more to say: components, endpoints, inner connections
+```
+
+The folder is `docs/design/` unless configured otherwise. A service file is optional; a service without one is a box
+with no inside. A service file whose name matches no service is an error.
+
+Splitting by service, rather than by kind of item, keeps unrelated changes in different files, so parallel work on two
+services rarely conflicts.
+
+The JSON Schemas in [`schema/`](../schema) validate each file. Editors that use yaml-language-server pick them up from
+a first-line comment:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/system.schema.json
+```
+
+## Ids and references
+
+Every item has an **id** chosen by a person: lower case letters, digits and hyphens, starting with a letter, at most 63
+characters (`bc-sync`, `invoice-webhook`). An id is unique among items of its kind in its scope, and it survives renames:
+other tools link comments, history and discussions to it.
+
+The scanner never assigns ids. It finds items by their **match key** (below), and an item found in the code that matches
+nothing in the design gets a provisional id starting with `~` until someone adds it to the design.
+
+A **reference** names an item and its kind:
+
+| Reference | Item |
+| --- | --- |
+| `service:<service>` | a service |
+| `external:<external>` | an outside system |
+| `datastore:<datastore>` | a datastore |
+| `component:<service>/<component>` | a component of a service |
+| `endpoint:<service>/<endpoint>` | an endpoint of a service |
+| `collection:<datastore>/<collection>` | a collection (or table, bucket, topic) of a datastore |
+
+## system.yaml
+
+```yaml
+asbuilt: "0.1"
+system: shop
+about: Orders, payments and the customer site.
+
+repos:                       # optional; without it the system is the one repo holding docs/design
+  shop: { primary: true }
+  shop-mobile: { url: https://github.com/example/shop-mobile, scan: false }
+
+services:
+  api:
+    kind: service
+    paths: [api/**]
+    about: The HTTP API, and the jobs that run beside it.
+    detect: [{ env: API_BASE_URL }]
+  web:
+    kind: web
+    paths: [web/**]
+
+externals:
+  sendgrid:
+    name: SendGrid
+    detect: [{ package: pkg:npm/@sendgrid/mail }]
+  payments:
+    name: PayFast
+    detect: [{ env: PAYMENTS_BASE_URL }]
+
+datastores:
+  main:
+    kind: document
+    engine: mongodb
+    detect: [{ package: pkg:npm/mongodb }]
+    collections:
+      orders: {}
+      customers: {}
+      sync-log: { name: syncLog }
+
+connections:
+  - { from: service:web, to: service:api, via: http }
+  - { from: service:api, to: datastore:main, via: driver }
+  - { from: service:api, to: external:sendgrid, via: sdk }
+  - { from: service:api, to: external:payments, via: http }
+```
+
+### Fields
+
+**`asbuilt`** (required): the format version, a string. Only `system.yaml` carries it.
+
+**`system`** (required): the system's id. **`about`**: a sentence or two in Markdown, on any item.
+
+**`repos`**: map of repo id to `{ primary?, url?, scan? }`. Exactly one repo is primary: the one holding the design.
+`scan: false` marks a repo whose code calls into the system but is not scanned; its services are shown as such.
+
+**`services`**: map of id to:
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `kind` | yes | `service`, `function`, `job`, `worker`, `web`, `cli`, `library`, `other` |
+| `paths` | yes | Globs, relative to the repo root, of the files that make it up |
+| `repo` | no | Repo id; defaults to the primary repo |
+| `name` | no | Display name; defaults to the id |
+| `detect` | no | How to recognise calls *to* this service from other code (see Detect) |
+
+Code shared between services is a service of kind `library`. A file belongs to one service: overlapping `paths` are an
+error once the scan sees a file matched by two.
+
+**`externals`**: map of id to `{ name?, about?, detect }`. An outside system: an API, a SaaS, another team's service.
+
+**`datastores`**: map of id to:
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `kind` | yes | `relational`, `document`, `key-value`, `blob`, `queue`, `search`, `other` |
+| `engine` | no | Free text: `postgres`, `mongodb`, `azure-blob`, `rabbitmq` |
+| `detect` | no | How to recognise access to it |
+| `collections` | no | Map of id to `{ name?, about? }`: its tables, collections, containers or topics. `name` is the real name when it differs from the id; it is the match key |
+
+**`connections`**: a list of `{ from, to, via?, about? }`. `from` and `to` are references to services, externals or
+datastores. `via` is `http`, `sdk`, `driver`, `queue`, `import` or `other`. A connection has no id: the pair `from`,
+`to` is its identity, so each pair appears once.
+
+### Detect
+
+A list of matchers; code matches the item if it matches any of them.
+
+| Matcher | Matches |
+| --- | --- |
+| `{ package: <purl> }` | Use of a package, named by [Package URL](https://github.com/package-url/purl-spec) without a version: `pkg:npm/@sendgrid/mail`, `pkg:pypi/sendgrid`, `pkg:nuget/SendGrid` |
+| `{ env: <NAME> }` | A URL or connection string read from this environment variable |
+| `{ host: <host> }` | A literal URL with this host (`api.sendgrid.com`) |
+
+Detect hints exist for what the scanner can't see on its own, such as a URL built at runtime from configuration. They
+are data, never code, so a new hint never needs a new extractor.
+
+## services/&lt;id&gt;.yaml
+
+```yaml
+components:
+  routes:  { paths: [api/src/routes/**], about: HTTP handlers. }
+  data:    { paths: [api/src/db/**] }
+  clients: { paths: [api/src/clients/**] }
+  jobs:    { paths: [api/src/jobs/**] }
+
+endpoints:
+  get-order:      { route: GET /orders/{id}, component: routes, auth: user }
+  create-order:   { route: POST /orders, component: routes, auth: user }
+  payment-hook:   { route: POST /webhooks/payment, component: routes, auth: signature }
+  refund-order:   { route: POST /orders/{id}/refund, component: routes, auth: user }
+  daily-digest:   { schedule: sendDailyDigest, cron: "0 7 * * *", component: jobs }
+
+connections:      # optional; see below
+  - { from: component:api/routes, to: component:api/data }
+  - { from: component:api/data, to: collection:main/orders }
+```
+
+**`components`**: map of id to `{ paths, about? }`. Globs as for services, and every component's files lie inside its
+service's `paths`. A file belongs to the first component, in file order, whose globs match it.
+
+**`endpoints`**: map of id to an item with exactly one **trigger**, which is its match key:
+
+| Trigger | Matches | Example |
+| --- | --- | --- |
+| `route` | An HTTP method (or `ANY`) and path | `POST /orders/{id}/refund` |
+| `schedule` | A scheduled handler, by the name the framework registers it under, or the handler's name when it has none | `sendDailyDigest` |
+| `topic` | A subscription to a queue or topic, by its name | `order-placed` |
+
+Path parameters are written `{name}`; the scan treats `:id`, `{id}`, `[id]` and `<id>` alike, and compares paths
+without regard to the parameter names.
+
+Other endpoint fields: `component` (required, an id in this file), `auth` (`none`, `user`, `service`, `signature`,
+`key`, `other`), `cron` (for schedules; shown, not matched), `about`.
+
+**`connections`**: as in `system.yaml`, between components of this service and the things it uses (components,
+services, externals, datastores, collections). Inner connections are optional. When a service file has none, the scan's
+inner connections are shown but not compared; when it has any, they are compared like the system's.
+
+## Planned, drift and proposals
+
+There is no status field. Every state comes from comparing the design with a scan:
+
+| State | Meaning |
+| --- | --- |
+| both | In the design and found in the code |
+| planned | In the design, not found in the code |
+| drift | Found in the code, not in the design |
+
+A **proposal** is a change to the design that is not merged: a branch or a pull request. Approving a design change is
+merging it; from then on its new items show as planned until the code catches up.
+
+## Extensions
+
+Any object may carry fields whose names start with `x-`. asbuilt ignores them and keeps them; tools built on asbuilt use
+them for their own data (`x-felix-patterns: [webhook-handler]`). Any other unknown field is an error.
