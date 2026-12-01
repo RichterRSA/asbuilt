@@ -1,7 +1,8 @@
 import type { DataOp, Fact } from "../facts/fact.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
-import { child, isNode, JS_FILE, memberName, type Node, type Parsed, parse, walk } from "./js/parse.ts";
+import { child, isNode, JS_FILE, memberName, type Node, type Parsed, parse, templateText, walk } from "./js/parse.ts";
 import { type PrismaModel, prismaModels } from "./prisma-schema.ts";
+import { sqlTables } from "./sql.ts";
 
 /**
  * Prisma: which tables the code reads and writes. The models come from the repository's `.prisma` files; a call of
@@ -100,11 +101,8 @@ function rawSql(node: Node, tables: Map<string, string>, parsed: Parsed): Fact[]
   if (tag === undefined || !RAW.has(tag) || sql === "") return [];
   const facts: Fact[] = [];
   const seen = new Set<string>();
-  const ref = /\b(delete\s+from|from|join|into|update)\s+(?:"?\w+"?\.)?"?(\w+)"?/gi;
-  for (let match = ref.exec(sql); match !== null; match = ref.exec(sql)) {
-    const table = tables.get((match[2] ?? "").toLowerCase());
-    const word = (match[1] ?? "").toLowerCase();
-    const op: DataOp = word.startsWith("delete") ? "delete" : word === "into" || word === "update" ? "write" : "read";
+  for (const { name, op } of sqlTables(sql)) {
+    const table = tables.get((name.split(".").pop() ?? "").toLowerCase());
     if (table === undefined || seen.has(`${table} ${op}`)) continue;
     seen.add(`${table} ${op}`);
     facts.push({
@@ -116,19 +114,6 @@ function rawSql(node: Node, tables: Map<string, string>, parsed: Parsed): Fact[]
     });
   }
   return facts;
-}
-
-function templateText(quasi: Node | undefined): string {
-  if (quasi?.type !== "TemplateLiteral" || !Array.isArray(quasi.quasis)) return "";
-  return quasi.quasis
-    .map((part: unknown) => (typeof part === "object" && part !== null && "value" in part ? rawOf(part.value) : ""))
-    .join(" ? ");
-}
-
-function rawOf(value: unknown): string {
-  return typeof value === "object" && value !== null && "raw" in value && typeof value.raw === "string"
-    ? value.raw
-    : "";
 }
 
 function literalText(node: Node): string {

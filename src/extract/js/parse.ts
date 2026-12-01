@@ -86,3 +86,29 @@ export function directives(body: unknown): string[] {
   }
   return found;
 }
+
+/** A string literal's text, or a template's when it has no expressions. */
+export function stringOf(node: Node | undefined): string | undefined {
+  if (node?.type === "Literal" && typeof node.value === "string") return node.value;
+  if (node?.type !== "TemplateLiteral" || !Array.isArray(node.quasis) || node.quasis.length !== 1) return undefined;
+  const quasi = node.quasis[0];
+  if (!isNode(quasi)) return undefined;
+  const value = quasi.value;
+  return typeof value === "object" && value !== null && "cooked" in value && typeof value.cooked === "string"
+    ? value.cooked
+    : undefined;
+}
+
+/** A template's raw text, with `?` where its expressions are. */
+export function templateText(quasi: Node | undefined): string {
+  if (quasi?.type !== "TemplateLiteral" || !Array.isArray(quasi.quasis)) return "";
+  return quasi.quasis
+    .map((part: unknown) => (typeof part === "object" && part !== null && "value" in part ? rawOf(part.value) : ""))
+    .join(" ? ");
+}
+
+function rawOf(value: unknown): string {
+  return typeof value === "object" && value !== null && "raw" in value && typeof value.raw === "string"
+    ? value.raw
+    : "";
+}

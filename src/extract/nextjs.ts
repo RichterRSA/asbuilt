@@ -1,7 +1,7 @@
 import { posix } from "node:path";
-import { z } from "zod";
 import type { Fact, FactOf } from "../facts/fact.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
+import { dependents } from "./js/packages.ts";
 import { child, directives, JS_FILE, type Node, nameOf, type Parsed, parse, walk } from "./js/parse.ts";
 
 /**
@@ -41,33 +41,13 @@ async function extract(input: ExtractInput): Promise<Extracted> {
 
 /** The folders (with a trailing `/`, or `""` for the root) that hold a Next.js app. */
 async function findApps(input: ExtractInput): Promise<string[]> {
-  const apps = new Set<string>();
+  const apps = new Set(await dependents(input, "next"));
   for (const file of input.files) {
     if (file.includes("node_modules/")) continue;
-    const base = posix.basename(file);
     const dir = posix.dirname(file) === "." ? "" : `${posix.dirname(file)}/`;
-    if (/^next\.config\.[cm]?[jt]s$/.test(base)) apps.add(dir);
-    else if (base === "package.json" && dependsOnNext(await input.read(file))) apps.add(dir);
+    if (/^next\.config\.[cm]?[jt]s$/.test(posix.basename(file))) apps.add(dir);
   }
   return [...apps].sort();
-}
-
-const PackageJson = z.object({
-  dependencies: z.record(z.string(), z.unknown()).optional(),
-  devDependencies: z.record(z.string(), z.unknown()).optional(),
-});
-
-function dependsOnNext(text: string): boolean {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    return false;
-  }
-  const parsed = PackageJson.safeParse(json);
-  if (!parsed.success) return false;
-  const { dependencies = {}, devDependencies = {} } = parsed.data;
-  return Object.hasOwn(dependencies, "next") || Object.hasOwn(devDependencies, "next");
 }
 
 function firstDir(files: string[], dirs: string[]): string | undefined {

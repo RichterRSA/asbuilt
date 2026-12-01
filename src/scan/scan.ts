@@ -200,16 +200,18 @@ function designTrigger(endpoint: Endpoint): [Trigger, string] {
 }
 
 /**
- * The designed endpoint a fact belongs to. A route goes to the endpoint naming it exactly, else to the most specific
+ * The designed endpoint a fact belongs to. A route goes to the endpoint naming it exactly (the one of its own
+ * component, when two components have it), else to the most specific
  * pattern covering it, among the patterns of the component its file is in; an action to `file#name`, else to its
  * name; schedules and topics by name.
  */
 export function matchEndpoint(endpoints: Endpoint[], fact: EndpointFact, component?: string): Endpoint | undefined {
   if (fact.fact === "route") {
     const route = `${fact.method} ${fact.path}`;
-    const exact = endpoints.find(
+    const exacts = endpoints.filter(
       (e) => e.route !== undefined && !isPattern(e.route) && routeKey(e.route) === routeKey(route),
     );
+    const exact = exacts.find((e) => e.component === component) ?? exacts[0];
     if (exact !== undefined) return exact;
     let best: Endpoint | undefined;
     for (const endpoint of endpoints) {

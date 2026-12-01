@@ -45,10 +45,12 @@ export function checkDesign(design: Design): Problem[] {
           message: `No component "${endpoint.component}" in this service.`,
         });
       }
-      const key = endpoint.route === undefined ? undefined : routeKey(endpoint.route);
+      // One route may be written for two components: a server answers it differently by host, say.
+      const key = endpoint.route === undefined ? undefined : `${endpoint.component} ${routeKey(endpoint.route)}`;
       const other = key === undefined ? undefined : routes.get(key);
       if (key !== undefined && other !== undefined) {
-        problems.push({ file: name, path: ["endpoints", index, "route"], message: `Same route as ${other}.` });
+        const message = `Same route as ${other}, in the same component.`;
+        problems.push({ file: name, path: ["endpoints", index, "route"], message });
       } else if (ids.has(id)) {
         const where = endpoint.id === undefined ? "Its trigger gives" : "It has";
         problems.push({ file: name, path: ["endpoints", index], message: `${where} the id "${id}", already used.` });

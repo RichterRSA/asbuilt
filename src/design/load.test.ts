@@ -163,7 +163,7 @@ connections:
       { file: "system.yaml", line: 11, message: "Nothing is called external:stripe." },
       { file: "system.yaml", line: 12, message: "This pair is already connected." },
       { file: "system.yaml", line: 13, message: "A connection here can't reach a component." },
-      { file: "services/api.yaml", line: 5, message: "Same route as GET /orders/{id}." },
+      { file: "services/api.yaml", line: 5, message: "Same route as GET /orders/{id}, in the same component." },
       { file: "services/api.yaml", line: 6, message: 'No component "jobs" in this service.' },
       { file: "services/api.yaml", line: 7, message: 'It has the id "schedule-nightly", already used.' },
       { file: "services/api.yaml", line: 11, message: "Nothing is called collection:main/invoices." },

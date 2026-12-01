@@ -212,7 +212,9 @@ credentials), `signature` (a signed request, as webhooks are), `key` (a shared s
 or `service` to a role: `{ auth: user, role: admin }`. Auth is design data for now; the scan doesn't check it yet.
 
 Other endpoint fields: `component` (required, an id in this file), `id` (optional; see Ids), `cron` (for schedules;
-shown, not matched), `about`. Two endpoints of a service can't share an id or a route.
+shown, not matched), `about`. Two endpoints of a service can't share an id. Nor can two of one component share a
+route; two components can, as when a server answers one path differently by host. The code's route then goes to the
+endpoint of the component its file is in, and the second endpoint needs an `id`, since the trigger gives both the same.
 
 **`connections`**: as in `system.yaml`, between components of this service and the things it uses (components,
 services, externals, datastores, collections). Inner connections are optional. When a service file has none, the scan's

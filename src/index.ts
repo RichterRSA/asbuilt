@@ -19,6 +19,8 @@ export {
   VIA,
 } from "./design/schema.ts";
 export type { Coverage, Extracted, ExtractInput, Extractor, Store } from "./extract/extractor.ts";
+export { fastify } from "./extract/fastify.ts";
+export { kysely } from "./extract/kysely.ts";
 export { nextjs } from "./extract/nextjs.ts";
 export { prisma } from "./extract/prisma.ts";
 export { FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind, sortFacts } from "./facts/fact.ts";
