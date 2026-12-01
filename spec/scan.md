@@ -9,7 +9,9 @@ A **scan** is what the code does, in the same shape as the design. The core buil
 
 1. **Place each file.** A file belongs to the service whose `paths` match it, and within that to the first component
    that matches. A file matched by two services is an error. A file matched by none, or by the design's `ignore`, is
-   outside the system and its facts are dropped, with a count in the scan's summary.
+   outside the system and its facts are dropped, with a count in the scan's summary. Only regular files are read: a
+   symbolic link, which could point anywhere on the machine, is left out, as is a file over 4 MB. git runs with its
+   hooks and fsmonitor off, so a repository's own config can't make it run a program.
 2. **Endpoints.** `route`, `schedule`, `subscribe` and `action` facts become endpoints of the file's service. A fact
    takes the id of the designed endpoint it matches (see [design.md](design.md#servicesidyaml)): a route the endpoint
    that names it exactly, else the most specific pattern of the file's component that covers it. Several routes under

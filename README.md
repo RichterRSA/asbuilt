@@ -63,6 +63,19 @@ In the design, not the code (2)
   collection:db/audit_events
 ```
 
+## As a library
+
+```ts
+import { checkRepo, compareDiffs } from "asbuilt";
+
+const checked = await checkRepo("/path/to/clone"); // the design from docs/design, the scan, the diff
+if (checked.ok) console.log(checked.diff.items.filter((item) => item.state === "drift"));
+```
+
+`compareDiffs(base, branch)` says what a change moved: new drift, planned items now built, items gone, drift
+resolved. It is what a review wants, since the base's own drift isn't the change's. Untrusted code is fine: asbuilt
+reads files, never runs them, and doesn't follow links.
+
 ## Any language
 
 Extractors report small facts ("this file registers `POST /orders`", "this line writes to `orders`"); the core does the

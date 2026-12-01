@@ -5,6 +5,7 @@ import { loadDesign } from "../design/load.ts";
 import { ServiceFile, SystemFile } from "../design/schema.ts";
 import type { Coverage } from "../extract/extractor.ts";
 import type { Fact } from "../facts/fact.ts";
+import { compareDiffs } from "./change.ts";
 import { type Diff, diff } from "./diff.ts";
 import { scanRepo } from "./run.ts";
 import { buildScan } from "./scan.ts";
@@ -212,6 +213,44 @@ describe("buildScan and diff", () => {
       "component:api/clients external:mail": "both",
       "component:api/clients component:api/routes": "drift",
       "component:api/clients external:~host:unknown.example": "drift",
+    });
+  });
+});
+
+describe("compareDiffs", () => {
+  it("lists only what the change moved", () => {
+    const before: Diff = {
+      items: [
+        { ref: "endpoint:a/old-drift", state: "drift" },
+        { ref: "endpoint:a/fixed", state: "drift" },
+        { ref: "endpoint:a/planned", state: "planned" },
+        { ref: "endpoint:a/kept", state: "both" },
+      ],
+      connections: [],
+      problems: [{ message: "old", file: "x" }],
+    };
+    const after: Diff = {
+      items: [
+        { ref: "endpoint:a/old-drift", state: "drift" },
+        { ref: "endpoint:a/new-drift", state: "drift" },
+        { ref: "endpoint:a/planned", state: "both" },
+        { ref: "endpoint:a/kept", state: "planned" },
+      ],
+      connections: [],
+      problems: [
+        { message: "old", file: "x" },
+        { message: "new", file: "y" },
+      ],
+    };
+    const change = compareDiffs(before, after);
+    expect(
+      Object.fromEntries(Object.entries(change).map(([k, v]) => [k, v.map((x) => ("ref" in x ? x.ref : x.message))])),
+    ).toEqual({
+      drift: ["endpoint:a/new-drift"],
+      built: ["endpoint:a/planned"],
+      removed: ["endpoint:a/kept"],
+      resolved: ["endpoint:a/fixed"],
+      problems: ["new"],
     });
   });
 });

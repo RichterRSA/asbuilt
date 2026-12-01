@@ -1,7 +1,8 @@
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir, readFile, realpath } from "node:fs/promises";
+import { isAbsolute, join, relative } from "node:path";
 import { type Document, isMap, isNode, isScalar, isSeq, LineCounter, parseDocument } from "yaml";
 import type { z } from "zod";
+import { guardedReader, NotReadable } from "../files.ts";
 import { checkDesign, type Design, type Problem } from "./check.ts";
 import { ServiceFile, SystemFile } from "./schema.ts";
 
@@ -10,26 +11,43 @@ export type Located = Problem & { line?: number };
 
 export type Loaded = { ok: true; design: Design } | { ok: false; problems: Located[] };
 
-/** Reads and checks a design folder (`docs/design/`): `system.yaml` and `services/<id>.yaml`. */
-export async function loadDesign(dir: string): Promise<Loaded> {
+type Read = (file: string) => Promise<string>;
+
+/**
+ * Reads and checks a design folder (`docs/design/`): `system.yaml` and `services/<id>.yaml`. With `within`, the
+ * repository the folder is in, a file is read only if it is a regular file inside it (see `guardedReader`), for a
+ * design that comes with untrusted code.
+ */
+export async function loadDesign(dir: string, options: { within?: string } = {}): Promise<Loaded> {
+  let read: Read = (file) => readFile(join(dir, file), "utf8");
+  if (options.within !== undefined) {
+    const guarded = await guardedReader(options.within);
+    const prefix = relative(options.within, dir);
+    read = (file) => guarded(join(prefix, file));
+  }
   const problems: Located[] = [];
-  const system = await readYaml(dir, "system.yaml", SystemFile, problems);
+  const system = await readYaml(read, "system.yaml", SystemFile, problems);
 
   const services: Record<string, ServiceFile> = {};
-  for (const name of await yamlFiles(join(dir, "services"))) {
-    const file = await readYaml(dir, `services/${name}`, ServiceFile, problems);
+  for (const name of await yamlFiles(join(dir, "services"), options.within)) {
+    const file = await readYaml(read, `services/${name}`, ServiceFile, problems);
     if (file !== undefined) services[name.replace(/\.ya?ml$/, "")] = file;
   }
   if (system === undefined || problems.length > 0) return { ok: false, problems };
 
   const design = { system, services };
   const checked = checkDesign(design);
-  if (checked.length > 0) return { ok: false, problems: await locate(dir, checked) };
+  if (checked.length > 0) return { ok: false, problems: await locate(read, checked) };
   return { ok: true, design };
 }
 
-async function yamlFiles(dir: string): Promise<string[]> {
+/** The YAML files of a folder; none when it is missing, or, with `within`, outside that repository. */
+async function yamlFiles(dir: string, within: string | undefined): Promise<string[]> {
   try {
+    if (within !== undefined) {
+      const inside = relative(await realpath(within), await realpath(dir));
+      if (inside.startsWith("..") || isAbsolute(inside)) return [];
+    }
     const names = await readdir(dir);
     return names.filter((name) => /\.ya?ml$/.test(name)).sort();
   } catch (error) {
@@ -39,15 +57,19 @@ async function yamlFiles(dir: string): Promise<string[]> {
 }
 
 async function readYaml<S extends z.ZodType>(
-  dir: string,
+  read: Read,
   file: string,
   schema: S,
   problems: Located[],
 ): Promise<z.output<S> | undefined> {
   let text: string;
   try {
-    text = await readFile(join(dir, file), "utf8");
+    text = await read(file);
   } catch (error) {
+    if (error instanceof NotReadable) {
+      problems.push({ file, path: [], message: error.message });
+      return undefined;
+    }
     if (!isMissing(error)) throw error;
     problems.push({ file, path: [], message: `${file} is missing.` });
     return undefined;
@@ -70,11 +92,11 @@ async function readYaml<S extends z.ZodType>(
 }
 
 /** Adds line numbers to problems found after parsing, by reading their files again. */
-async function locate(dir: string, problems: Problem[]): Promise<Located[]> {
+async function locate(read: Read, problems: Problem[]): Promise<Located[]> {
   return Promise.all(
     problems.map(async (problem) => {
       const lines = new LineCounter();
-      const doc = parseDocument(await readFile(join(dir, problem.file), "utf8"), { lineCounter: lines });
+      const doc = parseDocument(await read(problem.file), { lineCounter: lines });
       return { ...problem, ...lineOf(doc, lines, problem.path) };
     }),
   );
