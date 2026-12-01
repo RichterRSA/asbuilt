@@ -45,9 +45,9 @@ connections:
 ## Running it
 
 ```
-npx asbuilt diff            # the design in docs/design compared with the code here
-npx asbuilt check           # the same; exits 1 on drift, for CI
-npx asbuilt facts           # what the extractors found
+npx @richterrsa/asbuilt diff            # the design in docs/design compared with the code here
+npx @richterrsa/asbuilt check           # the same; exits 1 on drift, for CI
+npx @richterrsa/asbuilt facts           # what the extractors found
 ```
 
 ```
@@ -66,7 +66,7 @@ In the design, not the code (2)
 ## As a library
 
 ```ts
-import { checkRepo, compareDiffs } from "asbuilt";
+import { checkRepo, compareDiffs } from "@richterrsa/asbuilt";
 
 const checked = await checkRepo("/path/to/clone"); // the design from docs/design, the scan, the diff
 if (checked.ok) console.log(checked.diff.items.filter((item) => item.state === "drift"));

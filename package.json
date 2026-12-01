@@ -1,5 +1,5 @@
 {
-  "name": "asbuilt",
+  "name": "@richterrsa/asbuilt",
   "version": "0.1.0",
   "description": "Keep an architecture design and the code it describes in step: scan the code, diff it against the design.",
   "license": "MIT",
@@ -57,5 +57,8 @@
     "@types/picomatch": "^4.0.3",
     "typescript": "7.0.2",
     "vitest": "5.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
