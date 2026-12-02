@@ -1,5 +1,5 @@
 import type { Design } from "../design/check.ts";
-import { endpointId } from "../design/ids.ts";
+import { endpointId, suffixed } from "../design/ids.ts";
 import { routeKey } from "../design/routes.ts";
 import { type Connection, type Endpoint, ServiceFile, type SystemFile } from "../design/schema.ts";
 import type { Coverage } from "../extract/extractor.ts";
@@ -31,17 +31,21 @@ export type Drafted = {
 };
 
 /**
- * The roots of the apps in a repository. A root an extractor covered is an app when facts were found under it. Roots
- * inside another root are part of it, as are those of a repository whose own root holds facts outside the others.
- * When no root is an app, the repository is one.
+ * The roots of the apps in a repository. A root an extractor covered is an app when that extractor found facts under
+ * it. Roots inside another root are part of it, as are those of a repository whose own root holds such facts outside
+ * the others. When no root is an app, the repository is one.
  */
 export function appRoots(facts: readonly Fact[], covers: readonly Coverage[]): string[] {
   const roots = [...new Set(covers.map((cover) => cover.root))].sort();
   const nested = (root: string) => roots.some((other) => other !== "" && other !== root && root.startsWith(other));
   const outer = roots.filter((root) => root !== "" && !nested(root));
   const within = (file: string, list: readonly string[]) => list.some((root) => file.startsWith(root));
-  if (roots.includes("") && facts.some((fact) => !within(fact.at.file, outer))) return [""];
-  const apps = outer.filter((root) => facts.some((fact) => fact.at.file.startsWith(root)));
+  // A fact counts for a root when the extractor that found it covered the root; one with no extractor named counts.
+  const counts = (fact: Fact, root: string) =>
+    fact.by === undefined ||
+    covers.some((cover) => cover.root === root && (cover.by === undefined || cover.by === fact.by));
+  if (roots.includes("") && facts.some((fact) => counts(fact, "") && !within(fact.at.file, outer))) return [""];
+  const apps = outer.filter((root) => facts.some((fact) => fact.at.file.startsWith(root) && counts(fact, root)));
   return apps.length > 0 ? apps : [""];
 }
 
@@ -259,7 +263,8 @@ function withIds(endpoints: Endpoint[]): Endpoint[] {
   for (const endpoint of later) {
     const base = endpointId(endpoint);
     const hint = endpoint.source === undefined ? endpoint.component : endpoint.source;
-    endpoint.id = unique(taken.has(`${base}-${hint}`) ? base : `${base}-${hint}`, taken);
+    const hinted = suffixed(base, hint);
+    endpoint.id = unique(taken.has(hinted) ? base : hinted, taken);
   }
   return endpoints.map((endpoint) => (endpoint.id === undefined ? endpoint : withIdFirst(endpoint)));
 }

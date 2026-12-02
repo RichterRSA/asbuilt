@@ -7,6 +7,7 @@ import {
   externalIdFromHost,
   externalIdFromPackage,
   idOf,
+  siteOf,
   storeIdFromEnv,
   storeIdFromPackage,
   unique,
@@ -34,9 +35,13 @@ const MICROSOFT_APPS = "pkg:generic/microsoft/";
 
 const COLLECTION = /^\S(?:.*\S)?$/;
 
+/** Clients that reach the same database as another, by its package: Mongoose talks to MongoDB through its driver. */
+const SAME_DATABASE: Record<string, string> = { "pkg:npm/mongoose": "pkg:npm/mongodb" };
+
 /**
  * What the code reaches outside itself, as externals and datastores:
- * - a datastore for each client the `data`, `publish` and `subscribe` facts name, with the collections they use;
+ * - a datastore for each client the `data`, `publish` and `subscribe` facts name, with the collections they use (one
+ *   for clients of the same database, as Mongoose and the MongoDB driver are);
  * - an external for each host the code calls, each environment variable it builds a URL from, each package that is
  *   the SDK of a known service (see `sdkExternal`), and each AL app it depends on.
  * An AL app's tables, and the base application's, are in Business Central. A URL from an environment variable named
@@ -53,10 +58,14 @@ export function draftOutside(facts: readonly Fact[], serviceIds: readonly string
   for (const fact of facts) {
     if (fact.fact !== "data" && fact.fact !== "publish" && fact.fact !== "subscribe") continue;
     if (fact.store === undefined) continue;
-    const key = "package" in fact.store ? `package:${fact.store.package}` : `env:${fact.store.env}`;
-    const detect: Detect = "package" in fact.store ? [{ package: fact.store.package }] : [{ env: fact.store.env }];
-    const store = stores.get(key) ?? { detect, collections: new Set(), sources: new Set(), kinds: new Set() };
+    const key =
+      "package" in fact.store
+        ? `package:${SAME_DATABASE[fact.store.package] ?? fact.store.package}`
+        : `env:${fact.store.env}`;
+    const hint = "package" in fact.store ? { package: fact.store.package } : { env: fact.store.env };
+    const store = stores.get(key) ?? { detect: [], collections: new Set(), sources: new Set(), kinds: new Set() };
     stores.set(key, store);
+    if (!store.detect.some((known) => JSON.stringify(known) === JSON.stringify(hint))) store.detect.push(hint);
     const name = fact.fact === "data" ? fact.collection : fact.topic;
     if (COLLECTION.test(name)) store.collections.add(name);
     else skipped.push(`${fact.at.file}:${fact.at.line}: "${name}" can't be a collection's name.`);
@@ -85,7 +94,7 @@ export function draftOutside(facts: readonly Fact[], serviceIds: readonly string
     if (kind === "other" && !isPackage && store.kinds.size > 0 && !store.kinds.has("data")) kind = "queue";
     const datastore: Datastores[string] = { kind };
     if (isPackage && client.startsWith("pkg:generic/")) datastore.in = `external:${BUSINESS_CENTRAL}`;
-    datastore.detect = store.detect;
+    datastore.detect = [...store.detect].sort((x, y) => (JSON.stringify(x) < JSON.stringify(y) ? -1 : 1));
     if (store.collections.size > 0) {
       datastore.collections = Object.fromEntries([...store.collections].sort().map((name) => [name, {}]));
     }
@@ -124,9 +133,15 @@ export function draftOutside(facts: readonly Fact[], serviceIds: readonly string
     } else externals[unique(externalIdFromPackage(purl), claimed)] = { detect: [{ package: purl }] };
   }
   // A host a listed service answers on is that service's, whether its SDK made the external or not.
-  const byHost: string[] = [];
+  // So is a host of the same domain as one it answers on: `github.com` with `api.github.com`.
+  const serviceOfSite = new Map<string, string>();
   for (const host of [...hosts].sort()) {
     const service = sdkForHost(host);
+    if (service !== undefined && !serviceOfSite.has(siteOf(host))) serviceOfSite.set(siteOf(host), service);
+  }
+  const byHost: string[] = [];
+  for (const host of [...hosts].sort()) {
+    const service = sdkForHost(host) ?? serviceOfSite.get(siteOf(host));
     if (service === undefined) {
       byHost.push(host);
       continue;
@@ -136,10 +151,16 @@ export function draftOutside(facts: readonly Fact[], serviceIds: readonly string
     found.detect = [...(found.detect ?? []), { host }];
     externals[service] = found;
   }
-  for (const host of byHost) {
-    const wanted = externalIdFromHost(host);
-    const id = claimed.has(wanted) ? unique(idOf(host, "host"), claimed) : unique(wanted, claimed);
-    externals[id] = { detect: [{ host }] };
+  // Hosts of one domain are one system: `api.github.com` and `github.com` are both `github`.
+  const bySite = new Map<string, string[]>();
+  for (const host of byHost) bySite.set(siteOf(host), [...(bySite.get(siteOf(host)) ?? []), host]);
+  for (const group of bySite.values()) {
+    const wanted = externalIdFromHost(group[0] ?? "");
+    if (!claimed.has(wanted)) {
+      externals[unique(wanted, claimed)] = { detect: group.map((host) => ({ host })) };
+      continue;
+    }
+    for (const host of group) externals[unique(idOf(host, "host"), claimed)] = { detect: [{ host }] };
   }
   const services: Record<string, Detect> = {};
   for (const env of [...envs].sort()) {

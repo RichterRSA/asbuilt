@@ -41,6 +41,7 @@ Every item has an **id**: what history, comments and other tools link to. Nobody
   `GET /orders/{id}/refund` is `get-orders-id-refund`, the schedule `sendDailyDigest` is `schedule-send-daily-digest`,
   the topic `order.placed` is `topic-order-placed`. A made id longer than 63 characters keeps its first whole words
   and ends in eight hex digits of the SHA-256 of all of it, so two long triggers that start alike make different ids.
+  A suffix added to a made id (`-2`, or a component's name) is added first, and the whole is shortened the same way.
 
 The scanner finds items by their **match key**, never by id: a route, a schedule name, a topic, a collection name, path
 globs. An item found in the code takes the id of the design item it matches, or the id its trigger makes.

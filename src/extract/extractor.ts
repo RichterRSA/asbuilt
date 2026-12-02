@@ -12,7 +12,8 @@ export type ExtractInput = {
  * Where an extractor looked for a kind of fact. A designed item of that kind in a file under `root` that the extractor
  * didn't report is missing from the code; an item outside every covered root is unchecked, not missing.
  */
-export type Coverage = { kind: FactKind; root: string; store?: Store };
+/** Where an extractor looked for a kind of fact; `by` is the extractor, which the core fills in as for facts. */
+export type Coverage = { kind: FactKind; root: string; store?: Store; by?: string };
 
 /** What identifies a datastore's client in `data` facts. */
 export type Store = { package: string } | { env: string };

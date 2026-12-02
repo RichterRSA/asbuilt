@@ -11,6 +11,7 @@ import {
   type Parsed,
   parse,
   stringOf,
+  TEST_FILE,
   walk,
 } from "./js/parse.ts";
 
@@ -28,6 +29,8 @@ import {
  * A module-level `const` holding an absolute URL (`const API = "https://discord.com/api/v10"`), or a parameter's
  * default that is one (`api = "https://api.github.com"`), is an `http` fact with no method, wherever the file sends
  * it: a base URL stated once is where the module calls, even when the call goes through a `fetch` passed in.
+ *
+ * Test files don't count: the hosts they call are fixtures, not what the code reaches.
  */
 export const outbound: Extractor = { id: "outbound", extract };
 
@@ -40,7 +43,8 @@ async function extract(input: ExtractInput): Promise<Extracted> {
   if (packages.length === 0) return { facts: [], covers: [] };
   const facts: Fact[] = [];
   for (const file of input.files) {
-    if (!JS_FILE.test(file) || file.includes("node_modules/") || file.endsWith(".d.ts")) continue;
+    if (!JS_FILE.test(file) || file.includes("node_modules/") || file.endsWith(".d.ts") || TEST_FILE.test(file))
+      continue;
     const text = await input.read(file);
     const hasFetch = text.includes("fetch(");
     const hasEnv = /\benv\b|ProcessEnv/.test(text);

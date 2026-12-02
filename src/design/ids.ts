@@ -33,6 +33,11 @@ export function slug(text: string): string {
   return shorten(/^[a-z]/.test(joined) ? joined : `e-${joined}`);
 }
 
+/** An id with a suffix after it (`get-orders-api`, `get-orders-2`), shortened as a made id is when that is too long. */
+export function suffixed(id: string, suffix: string): string {
+  return shorten(`${id}-${suffix}`);
+}
+
 /**
  * An id that is too long keeps its first whole words and ends in a hash of all of it, so two long triggers that
  * start alike still make different ids.

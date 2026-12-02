@@ -1,4 +1,4 @@
-import { slug } from "../design/ids.ts";
+import { slug, suffixed } from "../design/ids.ts";
 
 /** Text as an id; `fallback` when it has no letters or digits to make one of. */
 export function idOf(text: string, fallback: string): string {
@@ -8,7 +8,7 @@ export function idOf(text: string, fallback: string): string {
 /** `wanted`, or the first of `wanted-2`, `wanted-3`, … that isn't taken. The id is added to `taken`. */
 export function unique(wanted: string, taken: Set<string>): string {
   let id = wanted;
-  for (let n = 2; taken.has(id); n++) id = `${wanted}-${n}`;
+  for (let n = 2; taken.has(id); n++) id = suffixed(wanted, String(n));
   taken.add(id);
   return id;
 }
@@ -107,17 +107,36 @@ const PLATFORMS = new Set([
   "netlify",
 ]);
 
+/** Labels that name no service, only a kind of host: `www.googleapis.com` is Google's, not `www`'s. */
+const GENERIC_LABELS = new Set(["www", "api"]);
+
 /**
  * An external's id from a host: the main label of its registrable domain, so `api.stripe.com` is `stripe`; on a cloud
- * platform's domain, the label before it, so `vision.cognitiveservices.azure.com` is `cognitiveservices`.
+ * platform's domain, the label before it, so `vision.cognitiveservices.azure.com` is `cognitiveservices`, unless that
+ * label is `www` or `api`, which leave the platform's (`www.googleapis.com` is `googleapis`).
  */
 export function externalIdFromHost(host: string): string {
   const labels = host.toLowerCase().split(".");
   if (labels.length < 2 || labels.every((label) => /^\d+$/.test(label))) return idOf(host, "host");
-  const registrable = labels.slice(0, -1);
-  if (registrable.length > 1 && SECOND_LEVEL.has(registrable.at(-1) ?? "")) registrable.pop();
-  if (registrable.length > 1 && PLATFORMS.has(registrable.at(-1) ?? "")) registrable.pop();
-  return idOf(registrable.at(-1) ?? host, "host");
+  return idOf(labels[siteStart(labels)] ?? host, "host");
+}
+
+/**
+ * The part of a host that names its system: `github.com` for `api.github.com`, and `cognitiveservices.azure.com` for
+ * `vision.cognitiveservices.azure.com`.
+ */
+export function siteOf(host: string): string {
+  const labels = host.toLowerCase().split(".");
+  if (labels.length < 2 || labels.every((label) => /^\d+$/.test(label))) return host.toLowerCase();
+  return labels.slice(siteStart(labels)).join(".");
+}
+
+/** Where in a host's labels the one that names its system is (see `externalIdFromHost`). */
+function siteStart(labels: readonly string[]): number {
+  let at = labels.length - 2;
+  if (at > 0 && SECOND_LEVEL.has(labels[at] ?? "")) at--;
+  if (at > 0 && PLATFORMS.has(labels[at] ?? "") && !GENERIC_LABELS.has(labels[at - 1] ?? "")) at--;
+  return at;
 }
 
 /** A service's id from the folder of its root (`apps/api/` is `api`), or for the repository's root, `rootName`. */

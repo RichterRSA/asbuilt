@@ -426,5 +426,6 @@ with one, a `const` of the file holding one, or `process.env.X`. A module-level 
 absolute URL is an `http` fact with no method: a stated base URL. An `env` fact is a read of `process.env.X`,
 `process.env["X"]` or `import.meta.env.X`; in a file that reads `process.env` or names `ProcessEnv`, as a config module
 does, any read of an upper-case name with an underscore (`e.API_URL`), and such a key of an object literal (a schema's
-`API_URL: z.string()`), count too. It covers `http` and `env` where `imports` covers `import`.
+`API_URL: z.string()`), count too. Test files (`*.test.*`, `*.spec.*`, `__tests__/`, `__mocks__/`) don't count: the
+hosts they call are fixtures. It covers `http` and `env` where `imports` covers `import`.
 

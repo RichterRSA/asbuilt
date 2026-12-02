@@ -66,16 +66,20 @@ A **scan** is what the code does, in the same shape as the design. The core buil
   "externals": { "sendgrid": { "evidence": [ ... ] }, "~host:api.example.com": { "evidence": [ ... ] } },
   "connections": [{ "from": "service:api", "to": "datastore:main", "evidence": [ ... ] }],
   "inner": [{ "from": "component:api/data", "to": "collection:main/orders", "evidence": [ ... ] }],
-  "covers": [{ "kind": "route", "root": "" }, { "kind": "data", "root": "", "store": { "package": "pkg:npm/mongodb" } }],
+  "covers": [
+    { "kind": "route", "root": "", "by": "fastify" },
+    { "kind": "data", "root": "", "store": { "package": "pkg:npm/mongodb" }, "by": "mongodb" }
+  ],
   "conflicts": [],
   "summary": { "files": 212, "facts": 640, "outside": 3 }
 }
 ```
 
-`evidence` entries are `{ file, line, by }`. `handlers` are the names of the functions handling an endpoint, where the
-code names them. An endpoint may also have `source`, for a topic, and `stated`: each value the code states for `auth`
-or `once`, at the first place it does (`{ field, value, at }`). `checked` lists the kinds of fact some extractor looked for in the service's files. A scan may also
-have `warnings`, for people: what an extractor reported that this version of asbuilt couldn't use.
+`evidence` entries are `{ file, line, by }`, and `covers` entries name their extractor in `by` too. `handlers` are the
+names of the functions handling an endpoint, where the code names them. An endpoint may also have `source`, for a topic,
+and `stated`: each value the code states for `auth` or `once`, at the first place it does (`{ field, value, at }`).
+`checked` lists the kinds of fact some extractor looked for in the service's files. A scan may also have `warnings`, for
+people: what an extractor reported that this version of asbuilt couldn't use.
 
 Endpoints found in the code take the id of the designed endpoint their match key matches, or the id their trigger makes
 (see [design.md](design.md#ids-and-references)). Only targets the design doesn't know, which have no name to make an

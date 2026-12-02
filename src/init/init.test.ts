@@ -3,11 +3,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { main } from "../cli.ts";
+import { suffixed } from "../design/ids.ts";
 import { loadDesign } from "../design/load.ts";
 import type { Fact } from "../facts/fact.ts";
 import { diff } from "../scan/diff.ts";
 import { scanRepo } from "../scan/run.ts";
 import { addDrift } from "./add.ts";
+import { appRoots } from "./draft.ts";
 import { appendItem, insertEntry } from "./edit.ts";
 import { storeKindFromPackage, viaOfExternal } from "./guess.ts";
 import { externalIdFromEnv, externalIdFromHost, serviceId, storeIdFromEnv, storeIdFromPackage } from "./names.ts";
@@ -99,8 +101,29 @@ describe("names", () => {
     expect(externalIdFromHost("service.example.co.uk")).toBe("example");
     expect(externalIdFromHost("vision.cognitiveservices.azure.com")).toBe("cognitiveservices");
     expect(externalIdFromHost("graph.microsoft.com")).toBe("graph");
+    expect(externalIdFromHost("www.googleapis.com")).toBe("googleapis");
     expect(serviceId("apps/web-app/", "root")).toBe("web-app");
     expect(serviceId("", "My App")).toBe("my-app");
+  });
+
+  it("shortens an id with a suffix as it does a made id", () => {
+    const long = "get-api-convos-parent-conversation-id-subagents-thread-id-tasks";
+    expect(suffixed("get-orders", "api")).toBe("get-orders-api");
+    expect(suffixed(long, "packages")).toMatch(/^get-api-convos-parent-conversation-id-subagents-thread-[0-9a-f]{8}$/);
+    expect(suffixed(long, "packages")).not.toBe(suffixed(long, "api"));
+  });
+});
+
+describe("apps", () => {
+  const fact = (file: string, by: string): Fact => ({ fact: "import", to: "x.ts", at: { file, line: 1 }, by });
+  it("counts a root as an app only for the facts of the extractors that cover it", () => {
+    const covers = [
+      { kind: "import" as const, root: "", by: "python" },
+      { kind: "import" as const, root: "api/", by: "imports" },
+      { kind: "import" as const, root: "web/", by: "imports" },
+    ];
+    expect(appRoots([fact("api/a.ts", "imports"), fact("config/b.js", "imports")], covers)).toEqual(["api/"]);
+    expect(appRoots([fact("api/a.ts", "imports"), fact("tools/c.py", "python")], covers)).toEqual([""]);
   });
 });
 
@@ -163,6 +186,24 @@ describe("one system, one external", () => {
       carrier: { detect: [{ host: "api.carrier.example" }] },
       "microsoft-identity": { detect: [{ package: "pkg:pypi/msal" }, { host: "login.microsoftonline.com" }] },
       stripe: { detect: [{ host: "api.stripe.com" }] },
+    });
+  });
+
+  it("makes one external of a domain's hosts, and one datastore of Mongoose and its driver", () => {
+    const facts: Fact[] = [
+      { fact: "http", method: "GET", url: { literal: "https://api.github.com/repos" }, at, by: "t" },
+      { fact: "http", method: "GET", url: { literal: "https://github.com/login/oauth" }, at, by: "t" },
+      { fact: "data", store: { package: "pkg:npm/mongoose" }, collection: "users", op: "read", at, by: "t" },
+      { fact: "data", store: { package: "pkg:npm/mongodb" }, collection: "jobs", op: "write", at, by: "t" },
+    ];
+    const outside = draftOutside(facts);
+    expect(outside.externals).toEqual({ github: { detect: [{ host: "api.github.com" }, { host: "github.com" }] } });
+    expect(outside.datastores).toEqual({
+      mongodb: {
+        kind: "document",
+        detect: [{ package: "pkg:npm/mongodb" }, { package: "pkg:npm/mongoose" }],
+        collections: { jobs: {}, users: {} },
+      },
     });
   });
 

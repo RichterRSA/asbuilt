@@ -20,6 +20,17 @@ async function facts(code: string) {
 }
 
 describe("outbound", () => {
+  it("leaves out test files", async () => {
+    const files = {
+      "package.json": "{}",
+      "src/a.ts": 'fetch("https://api.stripe.com/v1");',
+      "src/a.test.ts": 'fetch("https://pastebin.com/x");',
+      "src/__mocks__/b.ts": "process.env.MOCK_URL;",
+    };
+    const result = await outbound.extract(memory(files));
+    expect(result.facts.map(show)).toEqual(["GET https://api.stripe.com/v1 @1"]);
+  });
+
   it("reads fetch URLs the file states", async () => {
     const code = [
       'const API = "https://api.github.com";',

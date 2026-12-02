@@ -85,7 +85,7 @@ export async function extractRepo(root: string, extractors: readonly Extractor[]
   for (const extractor of extractors) {
     const result = await extractor.extract({ root, files, read });
     for (const fact of result.facts) facts.push({ ...fact, by: fact.by ?? extractor.id });
-    covers.push(...result.covers);
+    for (const cover of result.covers) covers.push({ ...cover, by: cover.by ?? extractor.id });
     warnings.push(...(result.warnings ?? []));
   }
   const commit = tryGit(root, ["rev-parse", "--short", "HEAD"]);

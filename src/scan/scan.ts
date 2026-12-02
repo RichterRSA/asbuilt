@@ -1,5 +1,5 @@
 import type { Design } from "../design/check.ts";
-import { endpointId } from "../design/ids.ts";
+import { endpointId, suffixed } from "../design/ids.ts";
 import { isPattern, routeKey, routeMatches, specificity } from "../design/routes.ts";
 import type { Detect, Endpoint, SOURCES } from "../design/schema.ts";
 import type { Coverage, Store } from "../extract/extractor.ts";
@@ -321,7 +321,7 @@ function compare(a: number[], b: number[]): number {
 function freeId(designed: Endpoint[], service: ScanService, id: string, value: string): string {
   const taken = new Set(designed.map(endpointId));
   for (let n = 1; ; n++) {
-    const candidate = n === 1 ? id : `${id}-${n}`;
+    const candidate = n === 1 ? id : suffixed(id, String(n));
     if (taken.has(candidate)) continue;
     const existing = service.endpoints[candidate];
     if (existing === undefined || existing.value === value) return candidate;

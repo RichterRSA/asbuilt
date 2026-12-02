@@ -14,11 +14,11 @@ writes `system.yaml` and `services/<id>.yaml`, then prints what it wrote and cou
 datastores, externals, connections. The same repository gives the same files, byte for byte: everything is sorted.
 
 **Services.** One per app. The roots of an app are the roots the extractors' `covers` name. A root inside another is
-part of it; a root under which no fact was found is not an app. When the repository's own root is covered and holds
-facts outside the other roots, it is one app, and so are all of them. With no app found, the repository is one
-service. A service has `paths: ["<root>**"]` (`**` for the root), and its id is the folder's name, slugged, or, for the
-repository's root, the name in its `package.json` or `app.json` (scope removed), else the repository folder's. Two
-equal ids get `-2`, `-3`. Files outside every service are outside the design.
+part of it; a root under which the extractors that cover it found no fact is not an app. When the repository's own root
+is covered and the extractors that cover it found facts outside the other roots, it is one app, and so are all of them.
+With no app found, the repository is one service. A service has `paths: ["<root>**"]` (`**` for the root), and its id is
+the folder's name, slugged, or, for the repository's root, the name in its `package.json` or `app.json` (scope removed),
+else the repository folder's. Two equal ids get `-2`, `-3`. Files outside every service are outside the design.
 
 `kind`: `function` when an Azure Functions extractor reported facts in it; else `extension` for AL; `web` for Next.js;
 else `service`.
@@ -34,7 +34,8 @@ form the scan matches: a route as `METHOD /path`; a schedule by name, with `cron
 when the code states it. An endpoint gets an `id` of its own only where its trigger's id is already used.
 
 **Datastores.** One for each client named in `data`, `publish` and `subscribe` facts: `detect` is the client
-(`{ package }` or `{ env }`), `collections` the real names found. The id comes from the environment variable (without an
+(`{ package }` or `{ env }`), `collections` the real names found. Clients of the same database make one datastore
+that detects each: Mongoose and the MongoDB driver are `mongodb`. The id comes from the environment variable (without an
 ending such as `_URL`, `_CONNECTION_STRING`, `_CONN`; a platform's own setting has a fixed id, so `AzureWebJobsStorage`
 is `function-storage`) or the package's name (`@prisma/client` is `prisma`; an AL app's
 tables are `<app>-tables`). `kind` is guessed from the client: relational for SQL clients, Prisma, Kysely and AL
@@ -44,18 +45,20 @@ own and the base application's, are `in: external:business-central`, an external
 
 **Externals.** For each literal-URL host the code calls (id: the main label of its registrable domain, so
 `api.stripe.com` is `stripe`, and on a cloud platform's domain the label before it, so
-`vision.cognitiveservices.azure.com` is `cognitiveservices`; `detect: [{ host }]`); each environment variable or setting a URL is built from (id from
-its name without `_BASE_URL`, `_API_URL`, `_URL`, `_ENDPOINT`, `_HOST`, or for `Table.Field` the field; `detect: [{ env }]`);
-each package on the SDK list (`src/init/sdks.ts`, by package URL or prefix: payments, mail and SMS, AI, auth,
-monitoring, search, and AWS, Azure and Google cloud services; datastore clients are not on it); and each AL app
-dependency. Ids that collide are told apart in this order: SDKs first, then dependencies, hosts, environment
-variables; a later one that finds its id taken uses its full host slug, then `-2`, `-3`. A host that a service on the
-SDK list answers on (`src/init/sdk-hosts.ts`: `api.stripe.com`, `login.microsoftonline.com`, …) is that service's: it
-joins the external the SDK made, or makes one with the service's id, so one system is one external. An AL dependency
+`vision.cognitiveservices.azure.com` is `cognitiveservices`, unless that label is `www` or `api`; `detect: [{ host }]`,
+one external for the hosts of one domain, so `api.github.com` and `github.com` are both `github`); each environment
+variable or setting a URL is built from (id from its name without `_BASE_URL`, `_API_URL`, `_URL`, `_ENDPOINT`, `_HOST`,
+or for `Table.Field` the field; `detect: [{ env }]`); each package on the SDK list (`src/init/sdks.ts`, by package URL
+or prefix: payments, mail and SMS, AI, auth, monitoring, search, and AWS, Azure and Google cloud services; datastore
+clients are not on it); and each AL app dependency. Ids that collide are told apart in this order: SDKs first, then
+dependencies, hosts, environment variables; a later one that finds its id taken uses its full host slug, then `-2`,
+`-3`. A host that a service on the SDK list answers on (`src/init/sdk-hosts.ts`: `api.stripe.com`,
+`login.microsoftonline.com`, …), or another host of its domain (`github.com` with `api.github.com`), is that service's:
+it joins the external the SDK made, or makes one with the service's id, so one system is one external. An AL dependency
 Microsoft publishes (System Application, Base Application, …) is part of Business Central: it joins the
-`business-central` external's `detect` rather than making one of its own. An environment variable whose
-id would be one of the system's own services (`API_BASE_URL` for `api`) is that service's instead: the service gets
-`detect: [{ env }]`, and the connection to it is `via: http`.
+`business-central` external's `detect` rather than making one of its own. An environment variable whose id would be one
+of the system's own services (`API_BASE_URL` for `api`) is that service's instead: the service gets `detect: [{ env }]`,
+and the connection to it is `via: http`.
 
 **Connections.** In `system.yaml`, from each service to each datastore and external the code reaches, with `via`:
 `driver` (datastore), `queue` (queue datastore), `sdk` (package external), `http` (host or environment external), `other`

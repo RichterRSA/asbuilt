@@ -129,7 +129,7 @@ describe("running a program", async () => {
     const withPrograms = await checkRepo(root, { programs: true });
     if (!without.ok || !withPrograms.ok) throw new Error("the design should load");
     expect(without.scan.covers.some((cover) => cover.kind === "env")).toBe(false);
-    expect(withPrograms.scan.covers).toContainEqual({ kind: "env", root: "" });
+    expect(withPrograms.scan.covers).toContainEqual({ kind: "env", root: "", by: "echo" });
     expect(withPrograms.scan.summary.facts).toBeGreaterThan(without.scan.summary.facts);
 
     await writeFile(join(root, "docs/design/system.yaml"), system("prisma"));
