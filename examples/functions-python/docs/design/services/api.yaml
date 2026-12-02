@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=../../../../../schema/service.schema.json
+components:
+  http: { paths: [function_app.py] }
+  workers: { paths: [workers.py] }
+
+endpoints:
+  - { route: POST /api/invoices, component: http, auth: key }
+  - { route: "GET /api/invoices/{id}", component: http, auth: key }
+  - { schedule: send_reminders, cron: "0 0 8 * * 1-5", component: workers, once: false }
+  - { topic: invoice-render, source: queue, component: workers }
+  - { route: "POST /api/invoices/{id}/void", component: http, auth: key, about: Planned. }

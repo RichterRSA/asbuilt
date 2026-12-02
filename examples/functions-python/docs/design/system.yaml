@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../../../../schema/system.schema.json
+asbuilt: "0.1"
+system: invoicing-py
+about: A small invoicing back end on Azure Functions in Python, to show the Python Azure Functions extractor.
+
+services:
+  api:
+    kind: service
+    paths: ["*.py", host.json]
+    about: The HTTP API, the render worker and the reminder timer, in one function app.
+
+datastores:
+  jobs:
+    kind: queue
+    engine: azure-storage-queue
+    detect: [{ env: INVOICE_STORAGE }]
+    collections:
+      invoice-render: { about: Invoices waiting to be rendered to PDF. }
+
+connections:
+  - { from: service:api, to: datastore:jobs, via: queue }

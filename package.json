@@ -46,6 +46,8 @@
     "prepublishOnly": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
   "dependencies": {
+    "@ast-grep/lang-python": "0.0.6",
+    "@ast-grep/napi": "0.51.3",
     "oxc-parser": "0.160.0",
     "picomatch": "4.0.7",
     "yaml": "2.9.1",

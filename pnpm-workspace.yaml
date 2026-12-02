@@ -1,0 +1,4 @@
+# The parser ships prebuilt for Linux, macOS and Windows x64; its install script only builds one from source
+# (needs tree-sitter-cli) on other platforms.
+allowBuilds:
+  "@ast-grep/lang-python": false

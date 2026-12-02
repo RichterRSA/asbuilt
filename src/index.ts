@@ -30,6 +30,7 @@ export { nextjs } from "./extract/nextjs.ts";
 export { outbound } from "./extract/outbound.ts";
 export { prisma } from "./extract/prisma.ts";
 export { ExtractorFailed, parseOutput, programExtractor, programExtractors } from "./extract/program.ts";
+export { pythonAzureFunctions } from "./extract/python-azure-functions.ts";
 export { CoverageLine, FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind, OutputLine, sortFacts } from "./facts/fact.ts";
 export { guardedReader, MAX_FILE_BYTES, NotReadable } from "./files.ts";
 export { type BaseChecked, checkAgainst, failsCheck, failsDiff } from "./scan/base.ts";

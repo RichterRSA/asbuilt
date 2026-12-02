@@ -166,6 +166,50 @@ triggers (`app.eventGrid`) name nothing the code states, so they give nothing, n
 outputs, tables, SQL), `app.generic`, or `app.setup`. Functions registered by code that loops or calls a helper aren't
 seen. It covers `route`, `schedule`, `subscribe` and `publish` in each such package's folder.
 
+**`python-azure-functions`.** A folder with a `host.json` is a function app when a Python file in it imports
+`azure.functions` (`import azure.functions`, `from azure.functions import …`, `from azure import functions`) or its
+`requirements.txt` lists `azure-functions`. Folders named `.venv`, `venv`, `env`, `site-packages`,
+`.python_packages` and `__pycache__`, and apps nested in the folder, are left out. It is read in two models.
+
+*Python v2*, from the decorators of a name assigned at a file's top level to `func.FunctionApp(...)` or
+`func.Blueprint()` (however `azure.functions` is imported or aliased). A Blueprint's functions are the app's, whether or
+not `register_functions` is called. Decorators of an object imported from another file, or assigned in a branch or
+function, aren't seen. A function has a trigger decorator (`route` or `*_trigger`); its name is the `name` of its
+`function_name` decorator, else the Python function's, and its `handler` is the Python function's name.
+
+- `@app.route(route, methods, auth_level)` is a `route` for each method. A missing `route` is the function's name; a
+  missing `methods` is `ANY` (the library sends none, so the host answers every method, as Microsoft's reference
+  says); the prefix is `api`, or the `extensions.http.routePrefix` of the app's `host.json`, which may be `""`.
+  Parameters are written as in `azure-functions`. A missing `auth_level` is the app's `http_auth_level`, whose own
+  default is `AuthLevel.FUNCTION`; on a Blueprint it is the app's when the folder has one `FunctionApp` or all agree,
+  else `auth` is left out. `AuthLevel.ANONYMOUS` is `none`; `FUNCTION` and `ADMIN` are `key`. A string level is read as
+  its member name; the library reads a route's in any case, but the app's only as `"ANONYMOUS"`, `"FUNCTION"` or
+  `"ADMIN"` (`AuthLevel["anonymous"]` raises), so other spellings of the app's say nothing. Methods are strings or
+  `HttpMethod` members, in a list or tuple.
+- `@app.timer_trigger(schedule=…)` is a `schedule` named for the function, with `cron` as written and `once: false`.
+- `queue_trigger` (`queue_name`, `queue`), `service_bus_queue_trigger` (`queue_name`, `queue`),
+  `service_bus_topic_trigger` (`topic_name`, `pubsub`), `event_hub_message_trigger` (`event_hub_name`, `stream`),
+  `blob_trigger` (`path`, `storage`) and `cosmos_db_trigger` (`container_name`, `database`) are each a `subscribe`,
+  with `store` from `connection` as in `azure-functions`: only a storage queue or blob trigger with no (or `""`)
+  `connection` uses the host's `AzureWebJobsStorage`.
+- `queue_output`, `service_bus_queue_output`, `service_bus_topic_output` and `event_hub_output` on such a function are
+  each a `publish`, with `topic` and `store` as above.
+
+Arguments are read by name or by position, in the library's order.
+
+*Python v1*, from each `function.json` of the app, exactly as the Node.js v3 model (the defaults hold: `authLevel`
+`function`, every method), with the function named for its folder.
+
+A value is what the code states: a string literal (not an f-string, bytes, or one with escapes), a module-level name
+assigned once to one, or an `AuthLevel` or `HttpMethod` member. Anything else, `os.environ.get("X", "default")` and
+its default included, leaves that fact (or, for `schedule`, `auth_level` and `connection`, that field) out; so does an
+argument list with `*args` or `**kwargs` for the fields it might hold. `%Setting%` expressions stay as written. Other
+decorators (`event_grid_trigger`, `cosmos_db_trigger_v3`, other outputs, input bindings) give nothing. A route,
+timer, trigger or output it leaves out for want of a stated value gets a warning at its decorator, since a designed
+endpoint for it then shows as planned. It covers `route`, `schedule`, `subscribe` and `publish` in each app's folder.
+The parser, `@ast-grep/napi` with its Python grammar, is a native module, loaded only once a Python file of a function
+app is read.
+
 **`kysely`.** In a package that depends on `kysely`, reports a `data` fact, with store `{ package: "pkg:npm/kysely" }`,
 for each query builder call that names a table in a string: `selectFrom` and the joins read, `insertInto`,
 `replaceInto`, `updateTable` and `mergeInto` write, `deleteFrom` deletes. The collection is the name as written, without

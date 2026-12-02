@@ -11,6 +11,7 @@ import { nextjs } from "../extract/nextjs.ts";
 import { outbound } from "../extract/outbound.ts";
 import { prisma } from "../extract/prisma.ts";
 import { ExtractorFailed, programExtractors } from "../extract/program.ts";
+import { pythonAzureFunctions } from "../extract/python-azure-functions.ts";
 import { type Fact, sortFacts } from "../facts/fact.ts";
 import { guardedReader, MAX_FILE_BYTES } from "../files.ts";
 import { tryGit } from "../git.ts";
@@ -18,7 +19,16 @@ import { type Diff, diff } from "./diff.ts";
 import { buildScan, type Scan } from "./scan.ts";
 
 /** The extractors that ship with asbuilt. Each reports nothing for code it doesn't recognise. */
-export const BUILT_INS: readonly Extractor[] = [nextjs, prisma, fastify, azureFunctions, kysely, imports, outbound];
+export const BUILT_INS: readonly Extractor[] = [
+  nextjs,
+  prisma,
+  fastify,
+  azureFunctions,
+  pythonAzureFunctions,
+  kysely,
+  imports,
+  outbound,
+];
 
 export type Extraction = { files: string[]; facts: Fact[]; covers: Coverage[]; warnings: string[]; commit?: string };
 
