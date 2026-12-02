@@ -1,4 +1,4 @@
-import { type ParseResult, parseSync } from "oxc-parser";
+import { type ParseResult, type ParserOptions, parseSync, rawTransferSupported } from "oxc-parser";
 
 /** File extensions read as JavaScript or TypeScript. */
 export const JS_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
@@ -14,9 +14,18 @@ export type Parsed = {
   line: (offset: number) => number;
 };
 
+/**
+ * The parser's options. Raw transfer hands the tree to JavaScript as bytes rather than as JSON: the same tree, about four
+ * times as fast to read, where the platform supports it.
+ */
+const OPTIONS: ParserOptions & { experimentalRawTransfer: boolean } = {
+  sourceType: "module",
+  experimentalRawTransfer: rawTransferSupported(),
+};
+
 /** Parses a file by its extension. Syntax errors don't throw: the parser recovers and the facts it can see remain. */
 export function parse(file: string, text: string): Parsed {
-  const result = parseSync(file, text, { sourceType: "module" });
+  const result = parseSync(file, text, OPTIONS);
   const starts = [0];
   for (let i = text.indexOf("\n"); i !== -1; i = text.indexOf("\n", i + 1)) starts.push(i + 1);
   const line = (offset: number) => {
@@ -41,19 +50,28 @@ export function isNode(value: unknown): value is Node {
 
 /** Calls `visit` on every node under `root`, parents before children, in source order. */
 export function walk(root: unknown, visit: (node: Node) => void): void {
+  // Trees have millions of nodes, so this allocates nothing per node: children go on the stack in key order and are
+  // then reversed in place, so the first is visited first.
   const stack: unknown[] = [root];
   while (stack.length > 0) {
     const value = stack.pop();
+    if (typeof value !== "object" || value === null) continue;
+    const from = stack.length;
     if (Array.isArray(value)) {
-      for (let i = value.length - 1; i >= 0; i--) stack.push(value[i]);
-      continue;
+      for (const item of value) if (typeof item === "object" && item !== null) stack.push(item);
+    } else {
+      if (!isNode(value)) continue;
+      visit(value);
+      for (const key in value) {
+        if (key === "parent") continue;
+        const child = value[key];
+        if (typeof child === "object" && child !== null) stack.push(child);
+      }
     }
-    if (!isNode(value)) continue;
-    visit(value);
-    const children = Object.entries(value).filter(([key]) => key !== "parent");
-    for (let i = children.length - 1; i >= 0; i--) {
-      const child = children[i]?.[1];
-      if (typeof child === "object" && child !== null) stack.push(child);
+    for (let low = from, high = stack.length - 1; low < high; low++, high--) {
+      const swap = stack[low];
+      stack[low] = stack[high];
+      stack[high] = swap;
     }
   }
 }
