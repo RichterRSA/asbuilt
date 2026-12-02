@@ -3,7 +3,7 @@ import { type ExpressFile, type Ref, readExpressFile } from "./express-read.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
 import { designPath } from "./fastify.ts";
 import { filesOf, repoPackages } from "./js/packages.ts";
-import { JS_FILE, parse } from "./js/parse.ts";
+import { JS_FILE, parse, TEST_FILE } from "./js/parse.ts";
 import { type Aliases, readAliases } from "./js/resolve.ts";
 
 /**
@@ -18,8 +18,6 @@ export const express: Extractor = { id: "express", extract };
 
 /** A file worth reading for routes and mounts; others are read only when a mount leads to them. */
 const MENTION = /\b(?:express|Router)\b|\.\s*(?:get|head|post|put|patch|delete|options|all|use|route)\s*\(\s*['"`[]/;
-
-const TEST_FILE = /(?:^|\/)(?:__tests__|__mocks__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/;
 
 /** How far a name is followed through bindings and exports before giving up. */
 const MAX_DEPTH = 32;

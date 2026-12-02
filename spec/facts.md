@@ -387,6 +387,32 @@ its alias (`"engine.jobs as j"` is `engine.jobs`). When the package has a databa
 kysely-codegen writes it), only its tables count, and `sql` templates count for the tables their text names. It covers
 `data` for that store in each such package's folder.
 
+**`mongodb`.** In a package that depends on `mongodb` or `mongoose`, reports a `data` fact for each call of a data
+method on a collection or a Mongoose model. The method gives the op: `find`, `findOne`, `findById`, `aggregate`,
+`countDocuments`, `estimatedDocumentCount`, `count`, `distinct`, `exists` and `watch` read; `create`, `insertOne`,
+`insertMany`, `updateOne`, `updateMany`, `replaceOne`, `findOneAndUpdate`, `findOneAndReplace`, `findByIdAndUpdate`,
+`bulkWrite` and `bulkSave` write; `deleteOne`, `deleteMany`, `findOneAndDelete`, `findByIdAndDelete`,
+`findOneAndRemove`, `findByIdAndRemove` and `drop` delete; `createIndex`, `createIndexes`, `dropIndex`, `dropIndexes`,
+`syncIndexes`, `ensureIndexes` and `createSearchIndex` are `index`. `new Model(…)` writes.
+
+- A driver collection, with store `{ package: "pkg:npm/mongodb" }`, is `<anything>.collection(name)`, whose name is a
+  string or a name the file assigns one (`const COLLECTION = "x"`), used directly or through a name the file assigns
+  it (`const orders = db.collection("orders")`). That includes Mongoose's connection (`mongoose.connection.db`).
+- A Mongoose model, with store `{ package: "pkg:npm/mongoose" }`, is one the repository defines, in any package that
+  depends on `mongoose`: `model(name, schema)` or `model(name, schema, collection)`, however `model` is reached. Its
+  collection is the third argument; or the `collection` option of a schema made in the same file
+  (`new Schema(fields, { collection: "x" })`); or else the name as Mongoose makes it, lower-cased and made plural by
+  Mongoose's own rules (`User` is `users`, `AclEntry` is `aclentries`, `Person` is `people`). The code reaches a model
+  as `models.Name`, `model("Name")`, a call of a function the repository defines to return one
+  (`createTokenModel(mongoose)`), `Name.collection`, a name the file assigns any of those, a name taken from an import
+  or destructuring under the model's name (`const { User } = require("./models")`), or a name that is the model's
+  name, with or without `Model` after it (`User`, `UserModel`). Names aren't scoped: a name the file assigns anywhere
+  counts everywhere in the file.
+
+Calls on a document (`doc.save()`) aren't counted. Test files (`*.test.*`, `*.spec.*`, `__tests__/`, `__mocks__/`)
+don't count, for definitions or calls: they make throwaway models and use throwaway databases. It covers `data` for
+each store in the folder of each package that depends on its library.
+
 **`imports`.** Every `import`, `export … from`, `require(…)` and `import(…)` with a string. A relative one found among
 the repository's files is an `import` fact to that file, and so is one through a path alias of the file's package (the
 `compilerOptions.paths` its `tsconfig.json` or `jsconfig.json` gives, as for `express`); one through an alias that

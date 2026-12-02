@@ -1,6 +1,6 @@
 # asbuilt
 
-**Status: early. The format is a 0.x draft; the scanner reads Next.js, Fastify, Express, Azure Functions (Node.js and Python), AL (Business Central), Prisma and Kysely,
+**Status: early. The format is a 0.x draft; the scanner reads Next.js, Fastify, Express, Azure Functions (Node.js and Python), AL (Business Central), Prisma, Kysely and MongoDB (the driver and Mongoose),
 imports, outbound HTTP and environment variables in TypeScript and JavaScript, the same and Azure SDK tables, blobs and
 queues in Python, and runs extractor programs a repository
 brings for anything else.**
@@ -118,7 +118,7 @@ extractors:
 2. Scanner core, the diff and the `asbuilt` command; extractors for Next.js and Prisma. *(done)*
 3. More TypeScript: Fastify, Kysely, imports, packages, outbound HTTP and environment variables (externals and the
    connections between services and components); extractor programs over the protocol. *(done)* Azure Functions
-   *(done)*. Express *(done)*. Then MongoDB.
+   *(done)*. Express *(done)*. MongoDB and Mongoose *(done)*.
 4. Likely renames *(done)*, and `init`: draft a design from the code *(done)*.
 5. More languages: ast-grep rules, so most frameworks need no program. The parser is in (`@ast-grep/napi` with its
    Python grammar, in `src/extract/py/`), and Azure Functions in Python is the first extractor to use it *(done)*. Next:

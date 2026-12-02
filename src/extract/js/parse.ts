@@ -3,6 +3,9 @@ import { type ParseResult, parseSync } from "oxc-parser";
 /** File extensions read as JavaScript or TypeScript. */
 export const JS_FILE = /\.(?:[cm]?[jt]s|[jt]sx)$/;
 
+/** Test files: `*.test.*`, `*.spec.*`, and files under `__tests__/` or `__mocks__/`. */
+export const TEST_FILE = /(?:^|\/)(?:__tests__|__mocks__)\/|\.(?:test|spec)\.[cm]?[jt]sx?$/;
+
 /** A parsed JavaScript or TypeScript file, with a way to turn offsets into line numbers. */
 export type Parsed = {
   file: string;

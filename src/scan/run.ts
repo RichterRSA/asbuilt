@@ -9,6 +9,7 @@ import type { Coverage, Extractor } from "../extract/extractor.ts";
 import { fastify } from "../extract/fastify.ts";
 import { imports } from "../extract/imports.ts";
 import { kysely } from "../extract/kysely.ts";
+import { mongodb } from "../extract/mongodb.ts";
 import { nextjs } from "../extract/nextjs.ts";
 import { outbound } from "../extract/outbound.ts";
 import { prisma } from "../extract/prisma.ts";
@@ -32,6 +33,7 @@ export const BUILT_INS: readonly Extractor[] = [
   python,
   al,
   kysely,
+  mongodb,
   imports,
   outbound,
 ];

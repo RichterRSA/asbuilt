@@ -27,6 +27,7 @@ export type { Coverage, Extracted, ExtractInput, Extractor, Store } from "./extr
 export { fastify } from "./extract/fastify.ts";
 export { imports } from "./extract/imports.ts";
 export { kysely } from "./extract/kysely.ts";
+export { mongodb } from "./extract/mongodb.ts";
 export { nextjs } from "./extract/nextjs.ts";
 export { outbound } from "./extract/outbound.ts";
 export { prisma } from "./extract/prisma.ts";
