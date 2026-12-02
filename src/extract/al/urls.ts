@@ -3,21 +3,26 @@ import { declaredType, enclosingCode } from "./objects.ts";
 import { codeChildren, field, identifierOf, type Node, stringOf, walk } from "./parse.ts";
 
 /** A URL built from a setup field and literal text: the setting `Table.Field`, then the text that follows it. */
-export type SettingUrl = { setting: string; path: string };
+export type SettingUrl = { setting: string; path?: string };
 
-/** What an expression says: literal text, optionally after a setting. `undefined` when it says something else. */
-type Parts = { setting?: string; text: string };
+/**
+ * What an expression says: literal text, optionally after a setting. `open` is when text the code doesn't state
+ * (a parameter, a call) follows the setting, so the literal text after it isn't the whole path.
+ */
+type Parts = { setting?: string; text: string; open?: true };
 
 const MAX_DEPTH = 5;
 
 /**
  * The URL an expression builds from a field of a `Record` variable, as the setting `<Table>.<Field>`, followed by
  * literal text with `+`. Follows a local variable assigned once in its procedure, and a parameterless procedure of the
- * same object that has a single `exit`. Anything else, including a URL with no setting, is `undefined`.
+ * same object that has a single `exit`. Text the code doesn't state after the setting leaves the `path` out. Anything
+ * else, including a URL with no setting, is `undefined`.
  */
 export function settingUrl(site: Site, node: Node | undefined): SettingUrl | undefined {
   const parts = node === undefined ? undefined : partsOf(site, node, 0);
-  return parts?.setting === undefined ? undefined : { setting: parts.setting, path: parts.text };
+  if (parts?.setting === undefined) return undefined;
+  return parts.open === true ? { setting: parts.setting } : { setting: parts.setting, path: parts.text };
 }
 
 function partsOf(site: Site, node: Node, depth: number): Parts | undefined {
@@ -31,8 +36,16 @@ function partsOf(site: Site, node: Node, depth: number): Parts | undefined {
       if (field(node, "operator")?.text !== "+" || left === undefined || right === undefined) return undefined;
       const head = partsOf(site, left, depth + 1);
       const tail = partsOf(site, right, depth + 1);
-      if (head === undefined || tail === undefined || tail.setting !== undefined) return undefined;
-      return { ...(head.setting === undefined ? {} : { setting: head.setting }), text: head.text + tail.text };
+      if (head === undefined) return undefined;
+      if (tail === undefined)
+        return head.setting === undefined ? undefined : { setting: head.setting, text: "", open: true };
+      if (tail.setting !== undefined) return undefined;
+      const open = head.open === true || tail.open === true;
+      return {
+        ...(head.setting === undefined ? {} : { setting: head.setting }),
+        text: head.text + tail.text,
+        ...(open ? { open: true as const } : {}),
+      };
     }
     case "member_expression":
       return fieldParts(node);

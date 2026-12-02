@@ -466,6 +466,14 @@ codeunit 70151 Worker
         Client.Get(Other."Remote Url" + '/x', Response);
     end;
 
+    procedure OpenTail(Route: Text)
+    var
+        Client: HttpClient;
+    begin
+        Client.Get(Setup."Base Url" + '/api/' + Route, Response);
+        Client.Get(Setup."Base Url" + Route + '/x', Response);
+    end;
+
     local procedure BaseUrl(): Text
     begin
         Setup.Get();
@@ -479,20 +487,13 @@ codeunit 70151 Worker
       'http {"method":"DELETE","url":{"env":"Kiln Setup.Base Url","path":"/api/proc"}} src/a.al:29',
       'http {"method":"POST","url":{"env":"Kiln Setup.Base Url","path":"/api/req"}} src/a.al:37',
       'http {"method":"GET","url":{"env":"Other Setup.Remote Url","path":"/x"}} src/a.al:45',
+      'http {"method":"GET","url":{"env":"Kiln Setup.Base Url"}} src/a.al:52',
+      'http {"method":"GET","url":{"env":"Kiln Setup.Base Url"}} src/a.al:53',
     ]);
   });
 
   it("warns for a URL it can't follow to a setup field and literal text", async () => {
-    const urls = [
-      "Name + '/x'",
-      'Setup."Base Url" + Suffix',
-      "'/x' + Setup.\"Base Url\"",
-      "Twice",
-      'Temp."Base Url"',
-      'Setup."Base Url" + Format(1)',
-      "Counted()",
-      "Url",
-    ];
+    const urls = ["Name + '/x'", "'/x' + Setup.\"Base Url\"", "Twice", 'Temp."Base Url"', "Counted()", "Url"];
     const code = `codeunit 70152 Worker
 {
     var
@@ -521,7 +522,7 @@ ${urls.map((url) => `        Client.Get(${url}, Response);`).join("\n")}
     expect(result.facts.filter((fact) => fact.fact === "http")).toEqual([]);
     expect(result.warnings).toHaveLength(urls.length);
     expect(result.warnings?.[0]).toBe(
-      "src/a.al:15: an HTTP call whose URL isn't a literal or a setup field with literal text isn't reported.",
+      "src/a.al:15: an HTTP call whose URL isn't a literal or a setup field isn't reported.",
     );
   });
 });

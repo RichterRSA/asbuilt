@@ -255,7 +255,8 @@ matched without regard to case. It reports:
   "<Table>.<Field>", path: "<the text>" }` (`Setup."Carrier Api Url" + '/shipments'` is `Tracker Setup.Carrier Api
   Url` with path `/shipments`; the table is the variable's, in or out of the app, and the names are unquoted). The URL
   is followed through a local variable assigned once with `:=` in the same procedure, and through a call of a
-  parameterless procedure of the same object that has one `exit(value)`. No `env` fact is reported for the field: the
+  parameterless procedure of the same object that has one `exit(value)`. Text after the setting that the code doesn't state
+  (`Setup."Base Url" + Route`, a parameter) leaves the `path` out; the setting is still what the call reaches. No `env` fact is reported for the field: the
   `http` fact names the setting, and a design's `detect: [{ env: "Tracker Setup.Carrier Api Url" }]` matches it;
 - a `data` fact for each table a `Record` variable's call reads (`Get`, `Find`, `FindFirst`, `FindLast`, `FindSet`, `Count`,
   `IsEmpty`, `CalcFields`, `CalcSums`), writes (`Insert`, `Modify`, `ModifyAll`, `Rename`) or deletes (`Delete`,
@@ -285,8 +286,8 @@ matched without regard to case. It reports:
 
 Left out, with a warning at its line where the code is there but not literal: an API page whose path isn't stated in
 literals; an `[EventSubscriber]` whose publisher or event isn't; a `TaskScheduler.CreateTask` whose first argument isn't
-`Codeunit::"Name"`; an `http` call whose URL isn't a literal or a setup field with literal text (a parameter, a
-variable assigned more than once, a field in the middle of the text, a procedure with arguments or several `exit`s); a
+`Codeunit::"Name"`; an `http` call whose URL isn't a literal or a setup field (a parameter, a
+variable assigned more than once or never, a field after other text, a procedure with arguments or several `exit`s); a
 `Record` named by its table's id (`Record 18`). A file the grammar can't read in full also gets a warning, and what the
 parser recovered is still read. Not read: `RecordRef` and `FieldRef`, a table reached through a page's data items or a
 report's, the `modify` of an action, `actionref`, `separator`, `customaction` and

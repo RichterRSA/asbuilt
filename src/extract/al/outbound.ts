@@ -29,13 +29,13 @@ export function httpFact(site: Site, call: Call): Fact | undefined {
   const setting = literal === undefined ? settingUrl(site, call.args[0]) : undefined;
   if (literal === undefined && setting === undefined) {
     site.warnings.push(
-      `${site.file}:${call.line}: an HTTP call whose URL isn't a literal or a setup field with literal text isn't reported.`,
+      `${site.file}:${call.line}: an HTTP call whose URL isn't a literal or a setup field isn't reported.`,
     );
     return undefined;
   }
   const url =
     setting !== undefined
-      ? { env: setting.setting, ...(setting.path === "" ? {} : { path: setting.path }) }
+      ? { env: setting.setting, ...(setting.path === undefined || setting.path === "" ? {} : { path: setting.path }) }
       : { literal: literal ?? "" };
   return { fact: "http", ...(method === undefined ? {} : { method }), url, at: { file: site.file, line: call.line } };
 }
