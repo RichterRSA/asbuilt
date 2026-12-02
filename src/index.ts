@@ -28,7 +28,7 @@ export { nextjs } from "./extract/nextjs.ts";
 export { outbound } from "./extract/outbound.ts";
 export { prisma } from "./extract/prisma.ts";
 export { ExtractorFailed, parseOutput, programExtractor, programExtractors } from "./extract/program.ts";
-export { FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind, sortFacts } from "./facts/fact.ts";
+export { CoverageLine, FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind, OutputLine, sortFacts } from "./facts/fact.ts";
 export { guardedReader, MAX_FILE_BYTES, NotReadable } from "./files.ts";
 export { type BaseChecked, checkAgainst, failsCheck } from "./scan/base.ts";
 export { type Change, compareDiffs, unchanged } from "./scan/change.ts";

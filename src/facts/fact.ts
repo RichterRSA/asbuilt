@@ -17,8 +17,17 @@ const Store = z.union([z.object({ package: z.string() }), z.object({ env: z.stri
 
 const Url = z.union([z.object({ literal: z.string() }), z.object({ env: z.string(), path: z.string().optional() })]);
 
+/** A JSON Schema, as an extractor reads it from validation code. */
+const JsonSchema = z.record(z.string(), z.unknown());
+
 const bodies = {
-  route: { method: z.string(), path: z.string(), handler: z.string().optional() },
+  route: {
+    method: z.string(),
+    path: z.string(),
+    handler: z.string().optional(),
+    request: JsonSchema.optional(),
+    response: JsonSchema.optional(),
+  },
   schedule: { name: z.string(), cron: z.string().optional(), handler: z.string().optional() },
   subscribe: { topic: z.string(), handler: z.string().optional() },
   action: { name: z.string(), file: z.string() },
@@ -60,6 +69,14 @@ export const Fact = z.discriminatedUnion("fact", [
   fact("data"),
   fact("import"),
 ]);
+
+/** A coverage line: where an extractor looked for a kind of fact (see spec/facts.md). */
+export const CoverageLine = z.object({
+  covers: z.object({ kind: z.enum(FACT_KINDS), root: z.string(), store: Store.optional() }),
+});
+
+/** One line of an extractor program's output: a fact or a coverage line. */
+export const OutputLine = z.union([Fact, CoverageLine]);
 
 /** A fact as an extractor makes it; the core fills in `by`. */
 export type Fact = z.infer<typeof Fact>;

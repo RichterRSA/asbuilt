@@ -26,6 +26,18 @@ describe("reading a program's output", () => {
     });
   });
 
+  it("keeps a route's request and response schemas", () => {
+    const route = {
+      fact: "route",
+      method: "POST",
+      path: "/orders",
+      request: { type: "object", required: ["sku"] },
+      response: { type: "object" },
+      at: { file: "app/views.py", line: 3 },
+    };
+    expect(parseOutput("django", JSON.stringify(route), FILES).facts).toEqual([{ ...route, by: "django" }]);
+  });
+
   it("skips kinds it doesn't know, with a warning, so newer extractors work with older cores", () => {
     const output = [
       '{"fact":"grpc","service":"Orders","at":{"file":"app/views.py","line":1}}',
@@ -47,6 +59,7 @@ describe("reading a program's output", () => {
     ['{"hello":1}', "line 1: neither a fact nor a coverage line."],
     ['{"covers":{"kind":"route"}}', "line 1: a coverage line is"],
     ['{"fact":"route","method":"GET","at":{"file":"app/views.py","line":1}}', "line 1: "],
+    ['{"fact":"route","method":"GET","path":"/","request":"x","at":{"file":"app/views.py","line":1}}', "line 1: "],
     [
       '{"fact":"env","name":"X","at":{"file":"../etc/passwd","line":1}}',
       "line 1: ../etc/passwd isn't one of the files it was given.",

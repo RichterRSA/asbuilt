@@ -44,6 +44,10 @@ Standard error is a log for people. A non-zero exit fails the scan, naming the e
 isn't a fact or a coverage line, a fact about a file the program wasn't given, or more than 256 MB of output. The core
 ignores fact kinds it doesn't know, with a warning, so newer extractors work with older cores.
 
+[`schema/facts.schema.json`](../schema/facts.schema.json) is the JSON Schema for one line of output, a fact or a
+coverage line, for checking a program in its own tests. It knows this version's kinds of fact only; the core itself
+skips an unknown kind with a warning, as above.
+
 The core can't see inside a program, so keeping it deterministic (below) is the program's part of the bargain.
 
 ## Facts
