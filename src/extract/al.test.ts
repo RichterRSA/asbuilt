@@ -45,6 +45,7 @@ describe("al: detection", () => {
       "route:",
       "subscribe:",
       "schedule:",
+      "action:",
       "import:",
       "package:",
       "data:",
@@ -235,13 +236,13 @@ table 70131 "Scratch"
     end;
 }`;
     expect(await lines(code, ["data"], tables)).toEqual([
-      'data {"store":{"package":"pkg:generic/business-central/extension-tables"},"collection":"Kiln Log","op":"read"} src/a.al:10',
-      'data {"store":{"package":"pkg:generic/business-central/extension-tables"},"collection":"Kiln Log","op":"write"} src/a.al:11',
-      'data {"store":{"package":"pkg:generic/business-central/extension-tables"},"collection":"Kiln Log","op":"delete"} src/a.al:12',
-      'data {"store":{"package":"pkg:generic/business-central/base-application"},"collection":"Customer","op":"read"} src/a.al:13',
-      'data {"store":{"package":"pkg:generic/business-central/base-application"},"collection":"Customer","op":"write"} src/a.al:14',
-      'data {"store":{"package":"pkg:generic/business-central/extension-tables"},"collection":"Kiln Log","op":"index"} src/t.al:6',
-      'data {"store":{"package":"pkg:generic/business-central/extension-tables"},"collection":"Kiln Log","op":"index"} src/t.al:7',
+      'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"read"} src/a.al:10',
+      'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"write"} src/a.al:11',
+      'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"delete"} src/a.al:12',
+      'data {"store":{"package":"pkg:generic/microsoft/base-application"},"collection":"Customer","op":"read"} src/a.al:13',
+      'data {"store":{"package":"pkg:generic/microsoft/base-application"},"collection":"Customer","op":"write"} src/a.al:14',
+      'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"index"} src/t.al:6',
+      'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"index"} src/t.al:7',
     ]);
   });
 
@@ -262,8 +263,8 @@ table 70131 "Scratch"
     end;
 }`;
     expect(await lines(code, ["data"], tables)).toEqual([
-      'data {"store":{"package":"pkg:generic/business-central/extension-tables"},"collection":"Kiln Log","op":"index"} src/t.al:6',
-      'data {"store":{"package":"pkg:generic/business-central/extension-tables"},"collection":"Kiln Log","op":"index"} src/t.al:7',
+      'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"index"} src/t.al:6',
+      'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"index"} src/t.al:7',
     ]);
   });
 
@@ -466,5 +467,63 @@ codeunit 70171 "It's /* here */"
     expect((await lines(code, ["data"])).map((line) => line.replace(/"store":\{[^}]*\},/, ""))).toEqual([
       'data {"collection":"Kiln Log","op":"read"} src/a.al:9',
     ]);
+  });
+});
+
+describe("al: page actions", () => {
+  const actions = (code: string) => lines(code, ["action"]);
+
+  it("reports actions with an OnAction trigger or a RunObject, in areas and groups, unquoting names", async () => {
+    const code = `page 70200 "Firing Card"
+{
+    actions
+    {
+        area(Processing)
+        {
+            action("Release Order")
+            {
+                trigger OnAction()
+                begin
+                end;
+            }
+            group(More)
+            {
+                action(Fire) { RunObject = page "Firing List"; }
+                action(Idle) { Caption = 'Does nothing'; }
+                separator(Sep) { }
+            }
+        }
+        area(Promoted)
+        {
+            actionref(Fire_Promoted; Fire) { }
+        }
+    }
+}`;
+    expect(await actions(code)).toEqual([
+      'action {"name":"Release Order","file":"src/a.al"} src/a.al:7',
+      'action {"name":"Fire","file":"src/a.al"} src/a.al:15',
+    ]);
+  });
+
+  it("reads the add blocks of a page extension, and skips modify, customaction and fileuploadaction", async () => {
+    const code = `pageextension 70201 "Firing Ext" extends "Firing Card"
+{
+    actions
+    {
+        addafter("Release Order")
+        {
+            action("Re-fire") { trigger OnAction() begin end; }
+        }
+        addlast(Processing) { action(Last) { RunObject = codeunit X; } }
+        addfirst(Processing) { group(G) { action(First) { trigger OnAction() begin end; } } }
+        addbefore(Fire) { action(Before) { RunObject = page Y; } customaction(C) { } fileuploadaction(F) { } }
+        modify(Fire) { trigger OnAction() begin end; }
+    }
+}`;
+    expect((await actions(code)).map((line) => line.split('"')[3])).toEqual(["Re-fire", "Last", "First", "Before"]);
+  });
+
+  it("reports nothing for an action outside a page", async () => {
+    expect(await actions("codeunit 70202 C { procedure P() begin end; }")).toEqual([]);
   });
 });

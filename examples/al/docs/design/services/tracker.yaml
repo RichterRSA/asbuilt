@@ -3,6 +3,7 @@ components:
   api: { paths: [src/Pages/ParcelApi.Page.al] }
   dispatch: { paths: [src/Codeunits/ParcelDispatcher.Codeunit.al] }
   notify: { paths: [src/Codeunits/ParcelNotifier.Codeunit.al] }
+  screens: { paths: [src/Pages/ParcelList.Page.al] }
 
 endpoints:
   - { route: "GET /api/gullwing/tracking/v1.0/companies({companyId})/parcels", component: api }
@@ -15,3 +16,5 @@ endpoints:
   - { topic: "Table::Customer#OnAfterValidateEvent#Blocked", source: event, component: dispatch }
   - { schedule: Parcel Notifier, once: true, component: dispatch, about: One minute after a parcel is delivered. }
   - { schedule: Parcel Dispatcher, cron: "0 0 * * *", once: false, component: notify, about: The nightly sweep. }
+  - { action: Release Parcel, component: screens }
+  - { action: Events, component: screens }

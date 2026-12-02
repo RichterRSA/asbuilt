@@ -1,15 +1,15 @@
 import type { Fact } from "../facts/fact.ts";
+import { pageActions } from "./al/actions.ts";
 import { apiRoutes } from "./al/api.ts";
-import { type App, findApps, packageFacts } from "./al/app.ts";
+import { type App, findApps, ownPackage, packageFacts } from "./al/app.ts";
 import { type Access, type Ref, readCode } from "./al/code.ts";
 import { eventSubscribers } from "./al/events.ts";
 import { type AlObject, readObjects } from "./al/objects.ts";
 import { alParser, lineOf } from "./al/parse.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor, Store } from "./extractor.ts";
 
-/** The tables an app defines, and every other table it uses: the base application's and its dependencies'. */
-export const OWN_TABLES: Store = { package: "pkg:generic/business-central/extension-tables" };
-export const BASE_TABLES: Store = { package: "pkg:generic/business-central/base-application" };
+/** Microsoft's Base Application: where every table an app doesn't define is taken to be. */
+export const BASE_TABLES: Store = { package: "pkg:generic/microsoft/base-application" };
 
 type Defined = { kind: string; name: string; file: string; temporary: boolean };
 
@@ -39,24 +39,37 @@ async function readApp(input: ExtractInput, app: App, warnings: string[]): Promi
 function readObject(file: string, object: AlObject, read: Read, warnings: string[]): void {
   const temporary = object.props.get("tabletype")?.text.toLowerCase() === "temporary";
   read.defined.push({ kind: object.kind, name: object.name, file, temporary });
-  read.facts.push(...apiRoutes(file, object, warnings), ...eventSubscribers(file, object, warnings));
+  read.facts.push(
+    ...apiRoutes(file, object, warnings),
+    ...eventSubscribers(file, object, warnings),
+    ...pageActions(file, object),
+  );
   const code = readCode({ file, object, warnings });
   read.facts.push(...code.facts);
   read.accesses.push(...code.accesses);
   read.refs.push(...code.refs);
 }
 
-/** `data` facts: a table the app defines is in the app's own store, any other in the base application's. */
-function dataFacts(read: Read): Fact[] {
+/**
+ * `data` facts: a table the app defines is in the app's own package, any other in the base application's. Without a
+ * package for the app, its own tables give nothing.
+ */
+function dataFacts(read: Read, own: Store | undefined, manifest: string, warnings: string[]): Fact[] {
   const tables = new Map(read.defined.filter((d) => d.kind === "table").map((d) => [d.name.toLowerCase(), d]));
   const facts: Fact[] = [];
   for (const { table, op, at } of read.accesses) {
-    const own = tables.get(table.toLowerCase());
-    if (own?.temporary === true) continue;
+    const defined = tables.get(table.toLowerCase());
+    if (defined?.temporary === true) continue;
+    const store = defined === undefined ? BASE_TABLES : own;
+    if (store === undefined) {
+      const note = `${manifest}:1: no publisher and name, so the tables the app defines aren't reported.`;
+      if (!warnings.includes(note)) warnings.push(note);
+      continue;
+    }
     facts.push({
       fact: "data",
-      store: own === undefined ? BASE_TABLES : OWN_TABLES,
-      collection: own?.name ?? table,
+      store,
+      collection: defined?.name ?? table,
       op,
       at,
     });
@@ -85,18 +98,21 @@ async function extract(input: ExtractInput): Promise<Extracted> {
   for (const app of findApps(input.files)) {
     const read = await readApp(input, app, warnings);
     const manifest = input.files.includes(`${app.dir}app.json`) ? await input.read(`${app.dir}app.json`) : "";
+    const purl = ownPackage(manifest);
+    const own: Store | undefined = purl === undefined ? undefined : { package: purl };
     for (const fact of [
       ...read.facts,
-      ...dataFacts(read),
+      ...dataFacts(read, own, `${app.dir}app.json`, warnings),
       ...importFacts(read),
       ...packageFacts(app, manifest, warnings),
     ]) {
       facts.set(JSON.stringify(fact), fact);
     }
-    for (const kind of ["route", "subscribe", "schedule", "import", "package"] as const) {
+    for (const kind of ["route", "subscribe", "schedule", "action", "import", "package"] as const) {
       covers.push({ kind, root: app.dir });
     }
-    for (const store of [OWN_TABLES, BASE_TABLES]) covers.push({ kind: "data", root: app.dir, store });
+    for (const store of own === undefined ? [BASE_TABLES] : [own, BASE_TABLES])
+      covers.push({ kind: "data", root: app.dir, store });
   }
   return { facts: [...facts.values()], covers, warnings };
 }

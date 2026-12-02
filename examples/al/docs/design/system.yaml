@@ -15,6 +15,9 @@ externals:
     name: Depot Base
     about: The app this one depends on.
     detect: [{ package: pkg:generic/gullwing-logistics/depot-base }]
+  business-central:
+    name: Microsoft Dynamics 365 Business Central
+    about: The platform the app runs in, and the tenant database its tables are in.
   carrier:
     name: Carrier notification service
     detect: [{ host: carrier.example.test }]
@@ -24,7 +27,8 @@ datastores:
     kind: relational
     engine: business-central
     about: The tables this app defines, in the tenant database.
-    detect: [{ package: pkg:generic/business-central/extension-tables }]
+    in: external:business-central
+    detect: [{ package: pkg:generic/gullwing-logistics/parcel-tracker }]
     collections:
       Parcel: {}
       Parcel Event: { about: Append-only history of a parcel. }
@@ -32,7 +36,8 @@ datastores:
     kind: relational
     engine: business-central
     about: Standard tables this app reads or writes.
-    detect: [{ package: pkg:generic/business-central/base-application }]
+    in: external:business-central
+    detect: [{ package: pkg:generic/microsoft/base-application }]
     collections:
       Customer: {}
       Job Queue Entry: {}

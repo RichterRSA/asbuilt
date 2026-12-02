@@ -36,6 +36,24 @@ const slug = (text: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
+/** The package URL an app is known by to its dependents: `pkg:generic/{publisher}/{name}` from its `app.json`. */
+export function packageOf(publisher: string, name: string): string | undefined {
+  const [by, called] = [slug(publisher), slug(name)];
+  return by === "" || called === "" ? undefined : `pkg:generic/${by}/${called}`;
+}
+
+/** The app's own package URL, from the `publisher` and `name` of its `app.json`; `undefined` when it has neither. */
+export function ownPackage(text: string): string | undefined {
+  try {
+    const manifest: unknown = JSON.parse(text.replace(/^\uFEFF/, ""));
+    if (typeof manifest !== "object" || manifest === null) return undefined;
+    const [publisher, name]: unknown[] = [Reflect.get(manifest, "publisher"), Reflect.get(manifest, "name")];
+    return typeof publisher === "string" && typeof name === "string" ? packageOf(publisher, name) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * A `package` for each of the app's `dependencies`, as `pkg:generic/{publisher}/{name}` with each in lower case
  * words: AL dependencies have no package URL of their own. The fact is at the dependency's `name` in `app.json`.
@@ -62,12 +80,12 @@ export function packageFacts(app: App, text: string, warnings: string[]): Fact[]
     const publisher: unknown =
       typeof dependency === "object" && dependency !== null ? Reflect.get(dependency, "publisher") : 0;
     if (typeof name !== "string" || typeof publisher !== "string") continue;
-    const [by, called] = [slug(publisher), slug(name)];
-    if (by === "" || called === "") continue;
+    const purl = packageOf(publisher, name);
+    if (purl === undefined) continue;
     const found = lines.findIndex((line, index) => index >= start && line.includes(JSON.stringify(name)));
     facts.push({
       fact: "package",
-      package: `pkg:generic/${by}/${called}`,
+      package: purl,
       at: { file, line: found < 0 ? 1 : found + 1 },
     });
   }

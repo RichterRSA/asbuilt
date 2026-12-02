@@ -257,10 +257,17 @@ matched without regard to case. It reports:
   object, the table a table extension extends, a page's `SourceTable`, and a codeunit's `TableNo`. A page's source table
   is also read, and written unless the page sets `Editable` to `false` or turns off all of `InsertAllowed`,
   `ModifyAllowed` and `DeleteAllowed`. Each `key` of a table is an `index`. The `collection` is the table's name, with its
-  spaces. A table the app defines (a `table` object that isn't `TableType = Temporary`) is in the store `{ package:
-  "pkg:generic/business-central/extension-tables" }`; every other table, the base application's and that of the app's
-  dependencies, is in `{ package: "pkg:generic/business-central/base-application" }`. Tables of a temporary table
+  spaces. A table the app defines (a `table` object that isn't `TableType = Temporary`) is in the store `{ package: <the app's
+  own> }`, built from its `app.json` `publisher` and `name` like a dependency's (`pkg:generic/ember-works/kiln-tracker`),
+  the identity its dependents use; every other table is in `{ package: "pkg:generic/microsoft/base-application" }`.
+  Tables from the app's dependencies can't be told apart from the base application's yet, so they are reported there
+  too (an app without a `publisher` and `name` gets no `data` for its own tables, with a warning). A design can say
+  these stores are part of Business Central with `in: external:<id>`. Tables of a temporary table
   object give nothing;
+- an `action`, with the action's identifier as `name` (`"Release Order"` is `Release Order`) and the file as `file`, for
+  each `action(Name)` of a page or page extension's `actions` that has an `OnAction` trigger or a `RunObject`: in an
+  `area`, a `group`, or an `addafter`, `addbefore`, `addfirst` or `addlast` block. An action that only sets a caption
+  or an image does nothing and isn't reported;
 - an `import` for the first reference from a file to each other file of the app that declares the object referred to: a
   `Record`, `Codeunit`, `Page`, `Report`, `Query`, `XmlPort` or `Enum` variable, a `Codeunit::"Name"` or `Database::"Name"`
   reference, `extends`, `SourceTable` and `TableNo`.
@@ -270,8 +277,10 @@ literals; an `[EventSubscriber]` whose publisher or event isn't; a `TaskSchedule
 `Codeunit::"Name"`; an `http` call whose URL is built at run time (from a setup table, say), which is most of them; a
 `Record` named by its table's id (`Record 18`). A file the grammar can't read in full also gets a warning, and what the
 parser recovered is still read. Not read: `RecordRef` and `FieldRef`, a table reached through a page's data items or a
-report's, page `action`s, `[IntegrationEvent]` publishers, control add-ins, permission sets and reports. It covers
-`route`, `subscribe`, `schedule`, `import` and `package` in each app's folder, and `data` for the two stores above; it
+report's, the `modify` of an action, `actionref`, `separator`, `customaction` and
+`fileuploadaction`, `[IntegrationEvent]` publishers, control add-ins, permission sets and reports. It covers
+`route`, `subscribe`, `schedule`, `action`, `import` and `package` in each app's folder, and `data` for the app's own
+package and the base application's; it
 doesn't cover `http`, since URLs are mostly built from setup. The parser is a native-free WebAssembly module, loaded
 only once an AL file of an app is read.
 

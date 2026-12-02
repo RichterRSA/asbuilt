@@ -14,4 +14,27 @@ page 71011 "Parcel List"
             }
         }
     }
+
+    actions
+    {
+        area(Processing)
+        {
+            action("Release Parcel")
+            {
+                Caption = 'Release Parcel';
+                trigger OnAction()
+                var
+                    Parcel: Record Parcel;
+                begin
+                    CurrPage.SetSelectionFilter(Parcel);
+                    Parcel.ModifyAll(Status, Parcel.Status::"In Transit");
+                end;
+            }
+            action(Events)
+            {
+                Caption = 'Events';
+                RunObject = codeunit "Parcel Notifier";
+            }
+        }
+    }
 }
