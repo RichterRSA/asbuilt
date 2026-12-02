@@ -4,6 +4,7 @@ import type { Design } from "../design/check.ts";
 import { type Located, loadDesign } from "../design/load.ts";
 import { al } from "../extract/al.ts";
 import { azureFunctions } from "../extract/azure-functions.ts";
+import { express } from "../extract/express.ts";
 import type { Coverage, Extractor } from "../extract/extractor.ts";
 import { fastify } from "../extract/fastify.ts";
 import { imports } from "../extract/imports.ts";
@@ -25,6 +26,7 @@ export const BUILT_INS: readonly Extractor[] = [
   nextjs,
   prisma,
   fastify,
+  express,
   azureFunctions,
   pythonAzureFunctions,
   python,

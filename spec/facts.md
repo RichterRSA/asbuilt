@@ -140,6 +140,28 @@ object with a `handler`. `<anything>.route({ method, url, handler })` counts too
 routes registered on an instance passed in as a parameter count. `:id` is `{id}` and a trailing `*` is `{...}`. A
 `register` prefix isn't applied yet. It covers `route` in each such package's folder.
 
+**`express`.** A package that depends on `express` is a server. It reports a `route` for each call of
+`<router>.get(path, …handlers)` (and `head`, `post`, `put`, `patch`, `delete`, `options`, and `all` as `ANY`) with
+at least one handler, and for each method chained on `<router>.route(path)`, as in `.route("/books").get(list)`. The
+path is a string starting with `/` or `*`, or a list of them, each its own route. A router is a name the file assigns
+`express()` or `Router()` (however `Router` is reached), or one named like a router: `app`, `router`, `server`, or
+ending in `App` or `Router`; that keeps HTTP clients (`client.post("/orders", body)`) out.
+
+Paths are full paths. `<router>.use(prefix, …, other)` mounts another router under the prefix (a list of prefixes
+mounts it at each; no prefix mounts it at `/`), and the extractor follows `other` to where it is made: through
+`require` and `import`, `module.exports` (`= router`, `= { a, b: c }`, `.a =`) and `export`, properties of them
+(`routes.convos`), and calls of a function that returns a router it makes (`await routes.files.initialize()`).
+Imports are relative, or through the package's path aliases: `compilerOptions.paths` of its `tsconfig.json` or
+`jsconfig.json`, or of a config either extends by a relative path. A router mounted in two places has both paths. A
+mount in a test file (`*.test.*`, `*.spec.*`, `__tests__/`, `__mocks__/`) doesn't count, so a test can't give a router
+a path it doesn't have. A router mounted nowhere the extractor can follow reports its routes at the paths written, and
+the extractor warns, naming its file. `:id` is `{id}`, and `*` or Express 5's `*name` as a whole segment is `{...}`.
+
+`handler` is the last handler's name: a function's own name, a name, or a dotted member (`orders.update`). A call
+with one argument that is itself a handler is a wrapper, named by what it wraps (`asyncHandler(orderHistory())` is
+`orderHistory`); any other call is named by what it calls (`login()` is `login`). Middleware given to `use` without a
+router isn't a route. It covers `route` in each such package's folder.
+
 **`azure-functions`.** A package that depends on `@azure/functions` is a function app. It is read in two models.
 
 *Node.js v4*, from calls of `app` however it is imported (`import { app }`, an alias, `import * as`, or `require`):

@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=../../../../../schema/service.schema.json
+components:
+  routes: { paths: [src/routes/**] }
+  main: { paths: [src/*.js, src/middleware/**] }
+
+endpoints:
+  - { route: GET /healthz, component: main }
+  - { route: GET /api/patients, component: routes, auth: user }
+  - { route: POST /api/patients, component: routes, auth: user }
+  - { route: "GET /api/patients/{id}", component: routes, auth: user }
+  - { route: "GET /api/patients/{id}/notes", component: routes, auth: user }
+  - { route: "POST /api/patients/{id}/notes", component: routes, auth: user }
+  - { route: GET /api/appointments, component: routes, auth: user }
+  - { route: POST /api/appointments, component: routes, auth: user }
+  - { route: "POST /api/appointments/{id}/reschedule", component: routes, auth: user, about: Planned. }

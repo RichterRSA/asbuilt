@@ -1,0 +1,9 @@
+# yaml-language-server: $schema=../../../../schema/system.schema.json
+asbuilt: "0.1"
+system: clinic
+about: A clinic's Express API, to show routers mounted across files.
+
+services:
+  api:
+    kind: service
+    paths: [src/**]

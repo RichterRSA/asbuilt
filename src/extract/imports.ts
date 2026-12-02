@@ -1,9 +1,9 @@
 import { builtinModules } from "node:module";
-import { posix } from "node:path";
 import type { Fact } from "../facts/fact.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
 import { coveredRoots, repoPackages } from "./js/packages.ts";
 import { child, isNode, JS_FILE, type Node, nameOf, type Parsed, parse, stringOf, walk } from "./js/parse.ts";
+import { resolveImport } from "./js/resolve.ts";
 
 /**
  * Imports of JavaScript and TypeScript files: `import`, `export … from`, `require(…)` and `import(…)` with a string.
@@ -14,7 +14,6 @@ import { child, isNode, JS_FILE, type Node, nameOf, type Parsed, parse, stringOf
 export const imports: Extractor = { id: "imports", extract };
 
 const BUILTIN = new Set(builtinModules);
-const EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
 
 async function extract(input: ExtractInput): Promise<Extracted> {
   const packages = await repoPackages(input);
@@ -66,7 +65,7 @@ function factFor(
 ): Fact | undefined {
   const at = { file: parsed.file, line: parsed.line(node.start) };
   if (specifier.startsWith(".")) {
-    const to = resolve(posix.join(posix.dirname(parsed.file), specifier), known);
+    const to = resolveImport(parsed.file, specifier, known);
     return to === undefined || to === parsed.file ? undefined : { fact: "import", to, at };
   }
   if (specifier.startsWith("node:") || specifier.startsWith("/") || specifier.includes(":")) return undefined;
@@ -81,13 +80,4 @@ function factFor(
 export function packageName(specifier: string): string {
   const parts = specifier.split("/");
   return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : (parts[0] ?? specifier);
-}
-
-/** A relative import's file, the way TypeScript and bundlers find it: as written, by extension, or as a folder index. */
-function resolve(path: string, known: Set<string>): string | undefined {
-  if (known.has(path)) return path;
-  const stem = path.replace(/\.(?:[cm]?js|jsx)$/, "");
-  for (const extension of EXTENSIONS) if (known.has(`${stem}${extension}`)) return `${stem}${extension}`;
-  for (const extension of EXTENSIONS) if (known.has(`${path}/index${extension}`)) return `${path}/index${extension}`;
-  return undefined;
 }

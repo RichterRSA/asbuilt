@@ -1,0 +1,7 @@
+{
+  "compilerOptions": {
+    "baseUrl": "./",
+    // Imports from the source root, as ~/middleware/auth.
+    "paths": { "~/*": ["./src/*"] }
+  }
+}

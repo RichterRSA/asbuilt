@@ -22,6 +22,7 @@ export {
   VIA,
 } from "./design/schema.ts";
 export { azureFunctions } from "./extract/azure-functions.ts";
+export { express } from "./extract/express.ts";
 export type { Coverage, Extracted, ExtractInput, Extractor, Store } from "./extract/extractor.ts";
 export { fastify } from "./extract/fastify.ts";
 export { imports } from "./extract/imports.ts";
