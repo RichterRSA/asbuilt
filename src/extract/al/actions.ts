@@ -8,14 +8,40 @@ import { codeChildren, field, identifierOf, lineOf, type Node, walk } from "./pa
  * `OnAction` trigger or a `RunObject`. The name is the identifier as written, without the quotes of `"Release Order"`.
  * Promoted `actionref`s, `separator`s, `customaction`s, `fileuploadaction`s and a `modify` of an action are not
  * actions of their own.
+ *
+ * A trigger of a `usercontrol` (a control add-in's event, which the add-in's JavaScript raises) is an `action` too:
+ * the add-in's web UI calls into the AL code. Every such trigger is reported, whether or not the control add-in is in
+ * the app, since AL only allows triggers for the add-in's events. The add-in's own procedures (AL calling JavaScript)
+ * are not read.
  */
 export function pageActions(file: string, object: AlObject): Fact[] {
   if (object.kind !== "page" && object.kind !== "pageextension") return [];
   const facts: Fact[] = [];
   for (const node of walk(object.body)) {
+    if (node.type === "usercontrol_section") {
+      for (const trigger of codeChildren(
+        field(node, "body") ?? node.namedChildren.find((c) => c.type === "declaration_body") ?? node,
+      )) {
+        const event = trigger.type === "trigger_declaration" ? identifierOf(trigger.namedChildren[1]) : undefined;
+        if (event !== undefined)
+          facts.push({
+            fact: "action",
+            name: event,
+            file,
+            at: { file, line: lineOf(trigger) },
+          });
+      }
+      continue;
+    }
     if (node.type !== "action_declaration") continue;
     const name = identifierOf(node.namedChildren.find((child) => child.type.endsWith("identifier")));
-    if (name !== undefined && acts(node)) facts.push({ fact: "action", name, file, at: { file, line: lineOf(node) } });
+    if (name !== undefined && acts(node))
+      facts.push({
+        fact: "action",
+        name,
+        file,
+        at: { file, line: lineOf(node) },
+      });
   }
   return facts;
 }

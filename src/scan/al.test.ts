@@ -38,6 +38,8 @@ describe("the AL example", async () => {
       "component:tracker/screens": "both",
       "endpoint:tracker/action-release-parcel": "both",
       "endpoint:tracker/action-events": "both",
+      "endpoint:tracker/action-map-ready": "both",
+      "endpoint:tracker/action-parcel-picked": "both",
       "external:business-central": "both",
       "external:depot-base": "both",
       "external:carrier": "both",

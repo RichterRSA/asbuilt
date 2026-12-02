@@ -527,3 +527,53 @@ describe("al: page actions", () => {
     expect(await actions("codeunit 70202 C { procedure P() begin end; }")).toEqual([]);
   });
 });
+
+describe("al: control add-in events", () => {
+  const actions = (code: string) => lines(code, ["action"]);
+
+  it("reports each trigger of a usercontrol, unquoting names, and nothing else on the page", async () => {
+    const code = `page 70300 "Review Card"
+{
+    layout
+    {
+        area(Content)
+        {
+            field(Name; Rec.Name) { trigger OnValidate() begin end; }
+            usercontrol(Review; "Review Addin")
+            {
+                ApplicationArea = All;
+                trigger ReviewReady() begin end;
+                trigger SelectValue(Field: Text) begin end;
+                trigger "Odd Event"() begin end;
+            }
+        }
+    }
+    trigger OnOpenPage() begin end;
+    procedure Reload() begin CurrPage.Review.Load(); end;
+}`;
+    expect(await actions(code)).toEqual([
+      'action {"name":"ReviewReady","file":"src/a.al"} src/a.al:11',
+      'action {"name":"SelectValue","file":"src/a.al"} src/a.al:12',
+      'action {"name":"Odd Event","file":"src/a.al"} src/a.al:13',
+    ]);
+  });
+
+  it("reports the same event of two pages once for each file, and a page extension's usercontrol", async () => {
+    const facts = await lines(
+      `page 70301 A { layout { area(Content) { usercontrol(M; "Map") { trigger MapReady() begin end; } } } }`,
+      ["action"],
+      {
+        "src/b.al": `pageextension 70302 B extends A { layout { addafter(Name) { usercontrol(M2; "Map") { trigger MapReady() begin end; } } } }`,
+      },
+    );
+    expect(facts).toEqual([
+      'action {"name":"MapReady","file":"src/a.al"} src/a.al:1',
+      'action {"name":"MapReady","file":"src/b.al"} src/b.al:1',
+    ]);
+  });
+
+  it("doesn't report the procedures or events of a controladdin", async () => {
+    const code = `controladdin "Map" { event MapReady(); procedure Show(D: JsonArray); }`;
+    expect(await actions(code)).toEqual([]);
+  });
+});

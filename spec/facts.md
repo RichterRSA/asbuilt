@@ -267,7 +267,11 @@ matched without regard to case. It reports:
 - an `action`, with the action's identifier as `name` (`"Release Order"` is `Release Order`) and the file as `file`, for
   each `action(Name)` of a page or page extension's `actions` that has an `OnAction` trigger or a `RunObject`: in an
   `area`, a `group`, or an `addafter`, `addbefore`, `addfirst` or `addlast` block. An action that only sets a caption
-  or an image does nothing and isn't reported;
+  or an image does nothing and isn't reported. Each trigger of a `usercontrol` of a page or page extension (also in an
+  `addafter`, `addbefore`, `addfirst` or `addlast` block of a layout) is an `action` named by its control add-in event,
+  `ReviewReady`; it is how the add-in's JavaScript calls the AL code. Every such trigger is reported, whether the
+  `controladdin` is in the app or not, as AL allows triggers only for the add-in's events. A `controladdin`'s
+  `procedure`s (AL calling JavaScript) are not reported;
 - an `import` for the first reference from a file to each other file of the app that declares the object referred to: a
   `Record`, `Codeunit`, `Page`, `Report`, `Query`, `XmlPort` or `Enum` variable, a `Codeunit::"Name"` or `Database::"Name"`
   reference, `extends`, `SourceTable` and `TableNo`.
@@ -278,7 +282,7 @@ literals; an `[EventSubscriber]` whose publisher or event isn't; a `TaskSchedule
 `Record` named by its table's id (`Record 18`). A file the grammar can't read in full also gets a warning, and what the
 parser recovered is still read. Not read: `RecordRef` and `FieldRef`, a table reached through a page's data items or a
 report's, the `modify` of an action, `actionref`, `separator`, `customaction` and
-`fileuploadaction`, `[IntegrationEvent]` publishers, control add-ins, permission sets and reports. It covers
+`fileuploadaction`, `[IntegrationEvent]` publishers, the procedures of control add-ins, permission sets and reports. It covers
 `route`, `subscribe`, `schedule`, `action`, `import` and `package` in each app's folder, and `data` for the app's own
 package and the base application's; it
 doesn't cover `http`, since URLs are mostly built from setup. The parser is a native-free WebAssembly module, loaded

@@ -3,7 +3,7 @@ components:
   api: { paths: [src/Pages/ParcelApi.Page.al] }
   dispatch: { paths: [src/Codeunits/ParcelDispatcher.Codeunit.al] }
   notify: { paths: [src/Codeunits/ParcelNotifier.Codeunit.al] }
-  screens: { paths: [src/Pages/ParcelList.Page.al] }
+  screens: { paths: [src/Pages/ParcelList.Page.al, src/Pages/ParcelMap.Page.al] }
 
 endpoints:
   - { route: "GET /api/gullwing/tracking/v1.0/companies({companyId})/parcels", component: api }
@@ -18,3 +18,5 @@ endpoints:
   - { schedule: Parcel Dispatcher, cron: "0 0 * * *", once: false, component: notify, about: The nightly sweep. }
   - { action: Release Parcel, component: screens }
   - { action: Events, component: screens }
+  - { action: MapReady, component: screens }
+  - { action: ParcelPicked, component: screens }
