@@ -60,6 +60,21 @@
           "cron": {
             "type": "string"
           },
+          "once": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "queue",
+              "pubsub",
+              "stream",
+              "storage",
+              "database",
+              "event",
+              "other"
+            ]
+          },
           "component": {
             "type": "string",
             "pattern": "^[a-z][a-z0-9-]{0,62}$"

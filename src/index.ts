@@ -16,6 +16,7 @@ export {
   type RefKind,
   SERVICE_KINDS,
   ServiceFile,
+  SOURCES,
   SystemFile,
   TRIGGERS,
   VIA,

@@ -130,6 +130,8 @@ const Action = z
   );
 
 export const AUTH = ["none", "user", "service", "signature", "key", "other"] as const;
+/** What delivers the messages a topic endpoint handles (see spec/design.md). */
+export const SOURCES = ["queue", "pubsub", "stream", "storage", "database", "event", "other"] as const;
 export const TRIGGERS = ["route", "schedule", "topic", "action"] as const;
 /** The kinds of auth a role can narrow. */
 const ROLE_AUTH: readonly string[] = ["user", "service"];
@@ -141,6 +143,8 @@ const Endpoint = item({
   topic: z.string().min(1).optional(),
   action: Action.optional(),
   cron: z.string().optional(),
+  once: z.boolean().optional(),
+  source: z.enum(SOURCES).optional(),
   component: Id,
   auth: z.enum(AUTH).optional(),
   role: Id.optional(),
@@ -149,6 +153,15 @@ const Endpoint = item({
   const given = TRIGGERS.filter((trigger) => value[trigger] !== undefined);
   if (given.length !== 1) {
     ctx.addIssue({ code: "custom", message: "An endpoint has exactly one trigger: route, schedule, topic or action." });
+  }
+  if (value.source !== undefined && value.topic === undefined) {
+    ctx.addIssue({ code: "custom", message: "Only a topic has a source.", path: ["source"] });
+  }
+  if (value.once !== undefined && value.schedule === undefined) {
+    ctx.addIssue({ code: "custom", message: "Only a schedule runs once.", path: ["once"] });
+  }
+  if (value.once === true && value.cron !== undefined) {
+    ctx.addIssue({ code: "custom", message: "A schedule that runs once has no cron.", path: ["once"] });
   }
   if (value.role !== undefined && (value.auth === undefined || !ROLE_AUTH.includes(value.auth))) {
     ctx.addIssue({ code: "custom", message: "A role needs auth: user or auth: service.", path: ["role"] });

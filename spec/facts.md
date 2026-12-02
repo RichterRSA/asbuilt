@@ -38,7 +38,7 @@ design, passed through untouched.
 
 The program writes facts to standard output as JSON Lines, one fact per line, and exits 0. It also writes, for each
 kind of fact it looked for, a coverage line `{"covers":{"kind":"route","root":"web/"}}`: the kind, the folder it looked
-in (`""` for the whole repository), and for `data` optionally the `store` it reads. Coverage is what lets the diff tell
+in (`""` for the whole repository), and for `data`, `publish` and `subscribe` optionally the `store` it reads. Coverage is what lets the diff tell
 "not in the code" from "nothing looked" (see [scan.md](scan.md)). A root names a folder, so `web` is read as `web/`.
 Standard error is a log for people. A non-zero exit fails the scan, naming the extractor, and so does a line that
 isn't a fact or a coverage line, a fact about a file the program wasn't given, or more than 256 MB of output. The core
@@ -62,16 +62,28 @@ Every fact has:
 
 | Kind | Fields | Example |
 | --- | --- | --- |
-| `route` | `method`, `path`, `handler?`, `request?`, `response?` | A handler for `POST /orders`. `request` and `response` are JSON Schemas when the extractor can read them from validation code |
-| `schedule` | `name`, `cron?`, `handler?` | A timer or cron registration |
-| `subscribe` | `topic`, `handler?` | A handler for a queue or topic |
+| `route` | `method`, `path`, `handler?`, `auth?`, `request?`, `response?` | A handler for `POST /orders`. `auth` is what a caller must present, as the design writes it (`none`, `user`, `service`, `signature`, `key`, `other`), when the code says. `request` and `response` are JSON Schemas when the extractor can read them from validation code |
+| `schedule` | `name`, `cron?`, `once?`, `handler?` | A timer or cron registration. `once` is `true` for work set to run once, later (a delayed task), `false` for work that repeats, absent when the code doesn't say |
+| `subscribe` | `topic`, `source?`, `store?`, `handler?` | A handler for a queue, topic or event. `source` is what delivers it (below); `store` is the client of the queue or storage it reads, as for `data` |
 | `action` | `name`, `file` | A function the client calls directly, such as an export of a `"use server"` file |
-| `publish` | `topic` | Code that sends to a queue or topic |
+| `publish` | `topic`, `store?` | Code that sends to a queue or topic. `store` as for `subscribe` |
 | `package` | `package` (a purl) | Use of a package that matters: an SDK, a driver. Not every import |
 | `http` | `method?`, `url` | An outbound HTTP call. `url` is `{ literal }` or `{ env, path? }` when built from an environment variable |
 | `env` | `name` | A read of an environment variable |
 | `data` | `store`, `collection`, `op` | Access to a collection or table. `store` is `{ package }` or `{ env }`, whatever identifies the client; `op` is `read`, `write`, `delete` or `index` |
 | `import` | `to` | This file imports `to`, another file in the repo |
+
+A `source` is one of:
+
+| Source | Delivers | Examples |
+| --- | --- | --- |
+| `queue` | Messages from a queue, each to one handler | Azure Storage queues, SQS, a Service Bus queue |
+| `pubsub` | Messages from a topic, to each subscription | Service Bus topics, SNS, Google Pub/Sub |
+| `stream` | Records from a log, read in order | Event Hubs, Kafka, Kinesis |
+| `storage` | Changes to stored files | Blob triggers, S3 events |
+| `database` | Changes to a database | Cosmos DB change feed, DynamoDB streams |
+| `event` | Events a platform or a program raises | Event Grid, Business Central event subscribers |
+| `other` | Anything else | |
 
 `handler` is the name of the function that handles the trigger, when it has one (`orderRoutes.createOrder`, or the
 function's own name). It is what lets the diff recognise a renamed route: same handler, new path.

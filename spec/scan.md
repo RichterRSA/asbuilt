@@ -23,6 +23,10 @@ A **scan** is what the code does, in the same shape as the design. The core buil
    - an external, or another service, whose `detect` matches: `package` by its package URL, `http` by its URL's host
      or the environment variable it is built from, `env` by its name;
    - for `data`, the datastore that matches `store`, then the collection whose name matches;
+   - for `publish` (a write) and `subscribe` (a read), the collection named by the topic: in the datastore that
+     matches `store` when the fact names one, else in each `queue` datastore that lists the topic. A `subscribe`
+     whose `source` isn't `queue`, `pubsub` or `stream` reaches a datastore only through its `store`. A topic
+     nothing lists reaches nothing;
    - otherwise, for `data`, a provisional datastore (`~pkg:npm/mongodb`, `~env:LEDGER_URL`), and for an `http` fact
      with a host, a provisional external (`~host:api.example.com`), both shown as drift. A package or an environment
      variable that nothing names is left out: most of them are libraries and settings, not connections.
@@ -68,7 +72,8 @@ A **scan** is what the code does, in the same shape as the design. The core buil
 ```
 
 `evidence` entries are `{ file, line, by }`. `handlers` are the names of the functions handling an endpoint, where the
-code names them. `checked` lists the kinds of fact some extractor looked for in the service's files. A scan may also
+code names them. An endpoint may also have `source`, for a topic, and `stated`: each value the code states for `auth`
+or `once`, at the first place it does (`{ field, value, at }`). `checked` lists the kinds of fact some extractor looked for in the service's files. A scan may also
 have `warnings`, for people: what an extractor reported that this version of asbuilt couldn't use.
 
 Endpoints found in the code take the id of the designed endpoint their match key matches, or the id their trigger makes
@@ -82,10 +87,15 @@ Comparing a design with a scan gives every item and connection one state: **both
 services are reported as problems.
 
 What counts as looked at depends on the item. An endpoint, when its service's files were read for its kind of trigger.
-A datastore or collection, when its client was. An external, when its detect hints' kinds were looked for anywhere (an
+A datastore or collection, when its client was, for `data`, `publish` or `subscribe`; a `queue` datastore also when
+something looked for `publish` or `subscribe` without naming a client. An external, when its detect hints' kinds were looked for anywhere (an
 external with no hints is always unchecked). A connection, when its `from` service's files were read for what would
 show it: to a datastore or collection, its client; to an external, its hints' kinds; to a component, or to a service
 `via: import` (or with no `via`), imports; to a service by another `via`, the target service's detect hints.
+
+**Stated values.** Where the design and the code both state an endpoint's `auth`, or whether a schedule runs `once`,
+and they differ, that is a problem, at the line of the fact that says otherwise. What only one side states isn't
+compared, so an extractor that can't read auth says nothing about it.
 
 Collections are compared only for datastores that list them. A service file's connections are compared for the kinds
 of target it draws: one that draws a component's imports of other components is told of every undrawn one, one that

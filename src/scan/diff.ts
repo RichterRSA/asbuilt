@@ -1,6 +1,6 @@
 import type { Design } from "../design/check.ts";
 import { endpointId } from "../design/ids.ts";
-import type { Connection } from "../design/schema.ts";
+import type { Connection, Endpoint } from "../design/schema.ts";
 import type { FactKind } from "../facts/fact.ts";
 import { detectKinds } from "./detect.ts";
 import { detects, type Evidence, type Scan, type ScanConnection, type ScanEndpoint, type Trigger } from "./scan.ts";
@@ -62,6 +62,7 @@ export function diff(design: Design, scan: Scan): Diff {
       if (hit !== undefined) {
         item.evidence = hit.evidence;
         item.endpoint = foundEndpoint(hit);
+        problems.push(...disagreements(endpoint, hit, item.ref));
       }
       items.push(item);
     }
@@ -79,12 +80,19 @@ export function diff(design: Design, scan: Scan): Diff {
     }
   }
 
-  const dataCovers = scan.covers.filter((cover) => cover.kind === "data");
-  const dataChecked = (detect: Parameters<typeof detects>[0]) =>
-    dataCovers.some((cover) => cover.store === undefined || detects(detect, cover.store));
+  // A datastore was looked at when its client was read for data, or for messages when it is the queue a message's
+  // topic names.
+  const storeChecked = (id: string) => {
+    const designed = design.system.datastores?.[id];
+    return scan.covers.some((cover) => {
+      if (cover.kind === "data") return cover.store === undefined || detects(designed?.detect, cover.store);
+      if (cover.kind !== "publish" && cover.kind !== "subscribe") return false;
+      return cover.store === undefined ? designed?.kind === "queue" : detects(designed?.detect, cover.store);
+    });
+  };
   for (const [id, designed] of Object.entries(design.system.datastores ?? {})) {
     const found = scan.datastores[id];
-    const checked = dataChecked(designed.detect);
+    const checked = storeChecked(id);
     items.push({ ref: `datastore:${id}`, state: found !== undefined ? "both" : checked ? "planned" : "unchecked" });
     if (designed.collections === undefined) continue;
     for (const name of Object.keys(designed.collections)) {
@@ -142,9 +150,9 @@ export function diff(design: Design, scan: Scan): Diff {
     const parent = id.split("/")[0] ?? "";
     switch (kind) {
       case "datastore":
-        return dataChecked(design.system.datastores?.[id]?.detect);
+        return storeChecked(id);
       case "collection":
-        return dataChecked(design.system.datastores?.[parent]?.detect);
+        return storeChecked(parent);
       case "external":
         return (
           externalChecked(id) && serviceLooked(connection.from, detectKinds(design.system.externals?.[id]?.detect))
@@ -193,6 +201,21 @@ function compareConnections(
     if (!keys.has(key) && compared(hit.to)) result.push({ ref: key, state: "drift", evidence: hit.evidence });
   }
   return result;
+}
+
+/**
+ * Where the code states something of an endpoint the design states otherwise: its auth, or whether a schedule runs
+ * once. What only one side states isn't compared.
+ */
+function disagreements(endpoint: Endpoint, found: ScanEndpoint, ref: string): DiffProblem[] {
+  const designed = { auth: endpoint.auth, once: endpoint.once === undefined ? undefined : String(endpoint.once) };
+  return (found.stated ?? [])
+    .filter((stated) => designed[stated.field] !== undefined && designed[stated.field] !== stated.value)
+    .map((stated) => ({
+      message: `${ref}: the design says ${stated.field}: ${designed[stated.field]}, the code ${stated.field}: ${stated.value}.`,
+      file: stated.at.file,
+      line: stated.at.line,
+    }));
 }
 
 function foundEndpoint(endpoint: ScanEndpoint): FoundEndpoint {

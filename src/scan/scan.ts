@@ -1,7 +1,7 @@
 import type { Design } from "../design/check.ts";
 import { endpointId } from "../design/ids.ts";
 import { isPattern, routeKey, routeMatches, specificity } from "../design/routes.ts";
-import type { Detect, Endpoint } from "../design/schema.ts";
+import type { Detect, Endpoint, SOURCES } from "../design/schema.ts";
 import type { Coverage, Store } from "../extract/extractor.ts";
 import type { DataOp, Fact, FactKind, FactOf } from "../facts/fact.ts";
 import { targetsOf } from "./detect.ts";
@@ -12,6 +12,9 @@ export type Evidence = { file: string; line: number; by: string };
 
 export type Trigger = "route" | "schedule" | "topic" | "action";
 
+/** What the code says of an endpoint that the design can say too: its auth, or whether a schedule runs once. */
+export type Stated = { field: "auth" | "once"; value: string; at: Evidence };
+
 export type ScanEndpoint = {
   trigger: Trigger;
   /** The trigger as the design writes it, or as the code has it when the design has no such endpoint. */
@@ -21,6 +24,10 @@ export type ScanEndpoint = {
   covers?: string[];
   /** The names of the functions that handle it, where the code names them: what a likely rename is matched by. */
   handlers?: string[];
+  /** For a topic: what delivers its messages, where the code says. */
+  source?: (typeof SOURCES)[number];
+  /** Each value the code states for a field, at the first place it does. */
+  stated?: Stated[];
   /** Files placed in another component than the endpoint's, with the component they are in. */
   misplaced?: { value: string; file: string; line: number; component: string }[];
   evidence: Evidence[];
@@ -100,22 +107,27 @@ export function buildScan(design: Design, files: readonly string[], facts: Fact[
       continue;
     }
     const evidence: Evidence = { file: fact.at.file, line: fact.at.line, by: fact.by ?? "" };
-    if (fact.fact === "route" || fact.fact === "action" || fact.fact === "schedule" || fact.fact === "subscribe") {
-      addEndpoint(design, scan, where, fact, evidence);
-    } else if (fact.fact === "data") {
-      const store = datastoreFor(design, fact.store);
+    // A datastore's collection the code reads, writes or deletes from, and the connections to it.
+    const use = (store: string, name: string, op: DataOp) => {
       const datastore = scan.datastores[store] ?? { collections: {}, evidence: [] };
       scan.datastores[store] = datastore;
       datastore.evidence.push(evidence);
-      const collection = datastore.collections[fact.collection] ?? { ops: [], evidence: [] };
-      datastore.collections[fact.collection] = collection;
-      if (!collection.ops.includes(fact.op)) collection.ops.push(fact.op);
+      const collection = datastore.collections[name] ?? { ops: [], evidence: [] };
+      datastore.collections[name] = collection;
+      if (!collection.ops.includes(op)) collection.ops.push(op);
       collection.evidence.push(evidence);
       connect(scan.connections, `service:${where.service}`, `datastore:${store}`, evidence);
       if (where.component !== undefined) {
-        const from = `component:${where.service}/${where.component}`;
-        connect(scan.inner, from, `collection:${store}/${fact.collection}`, evidence);
+        connect(scan.inner, `component:${where.service}/${where.component}`, `collection:${store}/${name}`, evidence);
       }
+    };
+    if (fact.fact === "route" || fact.fact === "action" || fact.fact === "schedule" || fact.fact === "subscribe") {
+      addEndpoint(design, scan, where, fact, evidence);
+    }
+    if (fact.fact === "data") {
+      use(datastoreFor(design, fact.store), fact.collection, fact.op);
+    } else if (fact.fact === "publish" || fact.fact === "subscribe") {
+      for (const store of queuesFor(design, fact)) use(store, fact.topic, fact.fact === "publish" ? "write" : "read");
     } else if (fact.fact === "package" || fact.fact === "http" || fact.fact === "env") {
       for (const target of targetsOf(design, fact, where.service)) {
         if (target.startsWith("external:")) {
@@ -159,6 +171,21 @@ function connector() {
     connection.evidence.push(evidence);
   };
 }
+
+/**
+ * The datastores a message is sent to or taken from: the one its client belongs to, when the fact names the client;
+ * otherwise each queue datastore that lists the topic among its collections, for a source that is a queue of some
+ * kind. A topic nothing names reaches nothing, as a package nothing names does.
+ */
+function queuesFor(design: Design, fact: FactOf<"publish" | "subscribe">): string[] {
+  if (fact.store !== undefined) return [datastoreFor(design, fact.store)];
+  if (fact.fact === "subscribe" && fact.source !== undefined && !QUEUE_SOURCES.includes(fact.source)) return [];
+  return Object.entries(design.system.datastores ?? {})
+    .filter(([, datastore]) => datastore.kind === "queue" && Object.hasOwn(datastore.collections ?? {}, fact.topic))
+    .map(([id]) => id);
+}
+
+const QUEUE_SOURCES: readonly string[] = ["queue", "pubsub", "stream"];
 
 /** The datastore a client belongs to, by the design's detect hints, or a provisional `~` id. */
 function datastoreFor(design: Design, store: Store): string {
@@ -210,6 +237,15 @@ function addEndpoint(design: Design, scan: Scan, where: Place, fact: EndpointFac
   entry.evidence.push(evidence);
   const handler = fact.fact === "action" ? undefined : fact.handler;
   if (handler !== undefined) entry.handlers = [...new Set([...(entry.handlers ?? []), handler])].sort();
+  if (fact.fact === "subscribe" && fact.source !== undefined) entry.source = fact.source;
+  if (fact.fact === "route" && fact.auth !== undefined) state(entry, "auth", fact.auth, evidence);
+  if (fact.fact === "schedule" && fact.once !== undefined) state(entry, "once", String(fact.once), evidence);
+}
+
+function state(entry: ScanEndpoint, field: Stated["field"], value: string, at: Evidence): void {
+  const stated = entry.stated ?? [];
+  if (!stated.some((s) => s.field === field && s.value === value)) stated.push({ field, value, at });
+  entry.stated = stated;
 }
 
 function triggerOf(fact: EndpointFact): { trigger: Trigger; value: string } {
@@ -236,7 +272,7 @@ function designTrigger(endpoint: Endpoint): [Trigger, string] {
  * The designed endpoint a fact belongs to. A route goes to the endpoint naming it exactly (the one of its own
  * component, when two components have it), else to the most specific
  * pattern covering it, among the patterns of the component its file is in; an action to `file#name`, else to its
- * name; schedules and topics by name.
+ * name; schedules by name; topics by name and source.
  */
 export function matchEndpoint(endpoints: Endpoint[], fact: EndpointFact, component?: string): Endpoint | undefined {
   if (fact.fact === "route") {
@@ -261,7 +297,10 @@ export function matchEndpoint(endpoints: Endpoint[], fact: EndpointFact, compone
     );
   }
   if (fact.fact === "schedule") return endpoints.find((e) => e.schedule === fact.name);
-  return endpoints.find((e) => e.topic === fact.topic);
+  // A source stated on both sides is part of the match: a queue and a blob container may share a name.
+  return endpoints.find(
+    (e) => e.topic === fact.topic && (e.source === undefined || fact.source === undefined || e.source === fact.source),
+  );
 }
 
 function compare(a: number[], b: number[]): number {

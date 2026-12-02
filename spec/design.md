@@ -216,7 +216,7 @@ service's `paths`. A file belongs to the first component, in file order, whose g
 | --- | --- | --- |
 | `route` | An HTTP method (or `ANY`) and path | `POST /orders/{id}/refund` |
 | `schedule` | A scheduled handler, by the name the framework registers it under, or the handler's name when it has none | `sendDailyDigest` |
-| `topic` | A subscription to a queue or topic, by its name | `order-placed` |
+| `topic` | A subscription to a queue, topic or event, by its name. With `source`, only a subscription with that source, or none stated, matches (see [facts.md](facts.md#facts)): `queue`, `pubsub`, `stream`, `storage`, `database`, `event`, `other` | `order-placed` |
 | `action` | A function the client calls directly, such as a Next.js server action, by its exported name. When two files export the same name, `file#name` | `deleteUser` |
 
 Path parameters are written `{name}`; the scan treats `:id`, `{id}`, `[id]` and `<id>` alike, and compares paths
@@ -232,10 +232,15 @@ route the design forgot. A pattern that covers nothing in the code is planned, l
 
 **Auth.** `auth` says what a caller must present: `none`, `user` (a signed-in person), `service` (another system's
 credentials), `signature` (a signed request, as webhooks are), `key` (a shared secret) or `other`. `role` narrows `user`
-or `service` to a role: `{ auth: user, role: admin }`. Auth is design data for now; the scan doesn't check it yet.
+or `service` to a role: `{ auth: user, role: admin }`. Where an extractor reads a route's auth and it differs from the
+design's, the diff reports a problem; `role` isn't compared.
+
+**Queues.** A `queue` datastore lists its queues and topics as `collections`. Code that publishes to one, or
+subscribes to it, reaches it as code that writes or reads a table does, so the connections to it are compared too.
 
 Other endpoint fields: `component` (required, an id in this file), `id` (optional; see Ids), `cron` (for schedules;
-shown, not matched), `about`. Two endpoints of a service can't share an id. Nor can two of one component share a
+shown, not matched), `once` (for schedules: `true` for work set to run once, later, such as a delayed task; compared
+like `auth`; not with `cron`), `about`. Two endpoints of a service can't share an id. Nor can two of one component share a
 route; two components can, as when a server answers one path differently by host. The code's route then goes to the
 endpoint of the component its file is in, and the second endpoint needs an `id`, since the trigger gives both the same.
 

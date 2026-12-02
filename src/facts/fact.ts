@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AUTH, SOURCES } from "../design/schema.ts";
 
 /**
  * Facts: what extractors report about code (see spec/facts.md). The schemas check what an extractor program writes;
@@ -25,13 +26,24 @@ const bodies = {
     method: z.string(),
     path: z.string(),
     handler: z.string().optional(),
+    auth: z.enum(AUTH).optional(),
     request: JsonSchema.optional(),
     response: JsonSchema.optional(),
   },
-  schedule: { name: z.string(), cron: z.string().optional(), handler: z.string().optional() },
-  subscribe: { topic: z.string(), handler: z.string().optional() },
+  schedule: {
+    name: z.string(),
+    cron: z.string().optional(),
+    once: z.boolean().optional(),
+    handler: z.string().optional(),
+  },
+  subscribe: {
+    topic: z.string(),
+    source: z.enum(SOURCES).optional(),
+    store: Store.optional(),
+    handler: z.string().optional(),
+  },
   action: { name: z.string(), file: z.string() },
-  publish: { topic: z.string() },
+  publish: { topic: z.string(), store: Store.optional() },
   package: { package: z.string() },
   http: { method: z.string().optional(), url: Url },
   env: { name: z.string() },

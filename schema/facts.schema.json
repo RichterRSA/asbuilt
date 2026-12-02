@@ -46,6 +46,17 @@
             "handler": {
               "type": "string"
             },
+            "auth": {
+              "type": "string",
+              "enum": [
+                "none",
+                "user",
+                "service",
+                "signature",
+                "key",
+                "other"
+              ]
+            },
             "request": {
               "type": "object",
               "propertyNames": {
@@ -109,6 +120,9 @@
             "cron": {
               "type": "string"
             },
+            "once": {
+              "type": "boolean"
+            },
             "handler": {
               "type": "string"
             }
@@ -156,6 +170,46 @@
             },
             "topic": {
               "type": "string"
+            },
+            "source": {
+              "type": "string",
+              "enum": [
+                "queue",
+                "pubsub",
+                "stream",
+                "storage",
+                "database",
+                "event",
+                "other"
+              ]
+            },
+            "store": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "package": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "package"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
             },
             "handler": {
               "type": "string"
@@ -253,6 +307,34 @@
             },
             "topic": {
               "type": "string"
+            },
+            "store": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "properties": {
+                    "package": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "package"
+                  ],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "env": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "env"
+                  ],
+                  "additionalProperties": false
+                }
+              ]
             }
           },
           "required": [
