@@ -1,16 +1,21 @@
 #!/usr/bin/env node
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type Located, loadDesign } from "./design/load.ts";
 import { acceptRenames } from "./design/rename.ts";
 import { ExtractorFailed } from "./extract/program.ts";
 import { GitFailed } from "./git.ts";
 import { initCommand } from "./init/command.ts";
+import { readRepoSchemas } from "./map/db-schema.ts";
+import { renderMap } from "./map/render.ts";
+import { buildSymbolTracer } from "./map/trace-symbols.ts";
 import { checkAgainst, failsCheck, failsDiff } from "./scan/base.ts";
 import type { Change } from "./scan/change.ts";
 import { type Diff, type DiffItem, diff, type State } from "./scan/diff.ts";
 import type { Rename } from "./scan/renames.ts";
 import { extractorsFor, extractRepo, scanRepo } from "./scan/run.ts";
+import { buildScan } from "./scan/scan.ts";
 
 const USAGE = `Usage: asbuilt <command> [repo] [--design <dir>] [--json] [--all] [--no-programs]
 
@@ -27,6 +32,8 @@ const USAGE = `Usage: asbuilt <command> [repo] [--design <dir>] [--json] [--all]
   init [--add]
           drafts a design from the code, so \`diff\` of it finds no drift; with --add, adds what a design lacks
           to the one that is there, and changes nothing in it. Without --add, the folder must not have a design.
+  map [--diff] [--design-only] [--out <file>]
+          renders an interactive HTML architecture map; traces flows/domains unless --design-only.
 
 repo defaults to the current folder. --design is a folder from the current one, and defaults to
 <repo>/docs/design; with --base it must be inside the repository. The extractor programs
@@ -62,6 +69,9 @@ async function command(argv: string[]): Promise<number> {
       base: { type: "string" },
       markdown: { type: "boolean" },
       add: { type: "boolean" },
+      diff: { type: "boolean" },
+      "design-only": { type: "boolean" },
+      out: { type: "string" },
       help: { type: "boolean" },
     },
   });
@@ -93,7 +103,11 @@ async function command(argv: string[]): Promise<number> {
     console.error(`--add goes with init.\n\n${USAGE}`);
     return 2;
   }
-  if (!["scan", "diff", "check", "rename"].includes(command)) {
+  if ((values.diff === true || values.out !== undefined || values["design-only"] === true) && command !== "map") {
+    console.error(`--diff, --design-only and --out go with map.\n\n${USAGE}`);
+    return 2;
+  }
+  if (!["scan", "diff", "check", "rename", "map"].includes(command)) {
     console.error(`No command "${command}".\n\n${USAGE}`);
     return 2;
   }
@@ -118,6 +132,37 @@ async function command(argv: string[]): Promise<number> {
   if (!loaded.ok) {
     printProblems(designDir, loaded.problems);
     return 2;
+  }
+  if (command === "map") {
+    const schemas = await readRepoSchemas(root, loaded.design);
+    let html: string;
+    if (values["design-only"] === true) {
+      html = renderMap(loaded.design, { schemas });
+    } else {
+      const extracted = await extractRepo(root, extractorsFor(loaded.design, { programs: values.programs }));
+      for (const warning of extracted.warnings) console.error(warning);
+      const tracer = await buildSymbolTracer(root, extracted.files, extracted.facts);
+      if (values.diff === true) {
+        const scan = buildScan(loaded.design, extracted.files, extracted.facts, extracted.covers);
+        html = renderMap(loaded.design, {
+          diff: diff(loaded.design, scan),
+          scan,
+          facts: extracted.facts,
+          tracer,
+          schemas,
+        });
+      } else {
+        html = renderMap(loaded.design, { facts: extracted.facts, tracer, schemas });
+      }
+    }
+    if (values.out !== undefined) {
+      const outPath = resolve(values.out);
+      await mkdir(dirname(outPath), { recursive: true });
+      await writeFile(outPath, html, "utf8");
+    } else {
+      console.log(html);
+    }
+    return 0;
   }
   const scan = await scanRepo(root, loaded.design, { programs: values.programs });
   for (const warning of scan.warnings ?? []) console.error(warning);

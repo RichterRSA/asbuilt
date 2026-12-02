@@ -39,6 +39,37 @@ export { guardedReader, MAX_FILE_BYTES, NotReadable } from "./files.ts";
 export { type Added, addDrift } from "./init/add.ts";
 export { type Drafted, type DraftInput, draftDesign } from "./init/draft.ts";
 export { draftRepo, initRepo, type Written } from "./init/run.ts";
+export {
+  type MapDatastoreSchema,
+  type MapTableField,
+  type MapTableRelation,
+  type MapTableSchema,
+  readRepoSchemas,
+} from "./map/db-schema.ts";
+export {
+  domainOf,
+  type MapFlow,
+  type MapFlowTable,
+  type MapTableImpact,
+  type TracedFlows,
+  traceFlows,
+} from "./map/flows.ts";
+export { layoutView } from "./map/layout.ts";
+export {
+  buildMapData,
+  type MapBuildOptions,
+  type MapCollection,
+  type MapData,
+  type MapEdge,
+  type MapEndpoint,
+  type MapNode,
+  type MapNodeCounts,
+  type MapNodeKind,
+  type MapView,
+} from "./map/model.ts";
+export { renderMap } from "./map/render.ts";
+export type { MapFlowStep, MapFlowStepKind } from "./map/trace-steps.ts";
+export { buildSymbolTracer, type ReachableSpan, type SymbolTracer } from "./map/trace-symbols.ts";
 export { type BaseChecked, checkAgainst, failsCheck, failsDiff } from "./scan/base.ts";
 export { type Change, compareDiffs, unchanged } from "./scan/change.ts";
 export { type Diff, type DiffItem, type DiffProblem, diff, type FoundEndpoint, type State } from "./scan/diff.ts";

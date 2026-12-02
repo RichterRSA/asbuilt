@@ -27,11 +27,13 @@ design.
 `kind`: `function` when an Azure Functions extractor reported facts in it; else `extension` for AL; `web` for Next.js;
 else `service`.
 
-**Components.** Only files that carry facts, or are imported by a file in the same service, count. A service's source
-root is its `src/` when all of them are in it, else its root. There is one component per folder directly under the
-source root (`paths: ["<folder>/**"]`, id the folder's name slugged) and `main` (`paths: ["<root>*"]`) for files at the
-source root. Each library a service takes in is one component, named for its folder (`packages/data-schemas/` is
-`data-schemas`).
+**Components.** Only files that carry facts, or are imported by a file in the same service, count; root manifest
+files (`package.json`, `requirements.txt`, `pyproject.toml`, `app.json`) do not create a `main` component on their
+own. Files under `<root>src/` expand into one component per immediate subfolder (`paths: ["<root>src/<folder>/**"]`,
+id the folder's name slugged), plus a component for loose files at `<root>src/*` (`main` if there are no loose files
+at `<root>`, else `src`). Sibling folders under `<root>` each become a component (`paths: ["<root><folder>/**"]`), and
+non-manifest files directly at `<root>` become `main` (`paths: ["<root>*"]`). Each library a service takes in is one
+component, named for its folder (`packages/data-schemas/` is `data-schemas`).
 
 **Endpoints.** Every route, schedule, topic and action found, in full (no patterns), in its file's component, in the
 form the scan matches: a route as `METHOD /path`; a schedule by name, with `cron` and `once` as stated; a topic with its

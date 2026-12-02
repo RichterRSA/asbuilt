@@ -55,6 +55,7 @@ npx @richterrsa/asbuilt check           # the same; exits 1 on drift
 npx @richterrsa/asbuilt check --base origin/main   # only what the work since main moved, for CI
 npx @richterrsa/asbuilt rename --base origin/main  # write the likely renames since main into the design
 npx @richterrsa/asbuilt init            # draft a design from the code (--add: add the drift to an existing one)
+npx @richterrsa/asbuilt map             # interactive HTML map from the design (--diff: overlay drift; --out: file)
 npx @richterrsa/asbuilt facts           # what the extractors found
 ```
 

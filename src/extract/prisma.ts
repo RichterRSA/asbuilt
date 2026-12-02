@@ -1,6 +1,17 @@
 import type { DataOp, Fact } from "../facts/fact.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
-import { child, isNode, JS_FILE, memberName, type Node, type Parsed, parse, templateText, walk } from "./js/parse.ts";
+import {
+  child,
+  isNode,
+  JS_FILE,
+  memberName,
+  type Node,
+  nameOf,
+  type Parsed,
+  parse,
+  templateText,
+  walk,
+} from "./js/parse.ts";
 import { type PrismaModel, prismaModels } from "./prisma-schema.ts";
 import { sqlTables } from "./sql.ts";
 
@@ -66,7 +77,7 @@ function escapeRegExp(text: string): string {
   return text.replace(/[$.*+?^()[\]{}|\\]/g, "\\$&");
 }
 
-/** `x.user.findMany(…)`: a data fact for the model's table. */
+/** `x.user.findMany(…)`: a data fact for the model's table, plus top-level where/select/data fields. */
 function clientCall(node: Node, models: Map<string, PrismaModel>, parsed: Parsed): Fact[] {
   if (node.type !== "CallExpression") return [];
   const callee = child(node, "callee");
@@ -75,15 +86,63 @@ function clientCall(node: Node, models: Map<string, PrismaModel>, parsed: Parsed
   if (op === undefined || callee === undefined) return [];
   const model = models.get(memberName(child(callee, "object")) ?? "");
   if (model === undefined) return [];
+  const firstArg = Array.isArray(node.arguments) && isNode(node.arguments[0]) ? node.arguments[0] : undefined;
+  const fields = prismaCallFields(firstArg);
   return [
     {
       fact: "data",
       store: STORE,
       collection: model.table,
       op,
+      ...(fields === undefined ? {} : { fields }),
       at: { file: parsed.file, line: parsed.line(node.start) },
     },
   ];
+}
+
+function prismaCallFields(arg: Node | undefined): { read?: string[]; write?: string[]; filter?: string[] } | undefined {
+  if (arg?.type !== "ObjectExpression") return undefined;
+  const read = new Set<string>();
+  const write = new Set<string>();
+  const filter = new Set<string>();
+
+  for (const prop of objectProps(arg)) {
+    const key = propKey(prop);
+    const val = child(prop, "value");
+    if (key === "where") {
+      for (const k of objectKeys(val)) filter.add(k);
+    } else if (key === "select" || key === "include") {
+      for (const k of objectKeys(val)) read.add(k);
+    } else if (key === "data" || key === "create" || key === "update") {
+      for (const k of objectKeys(val)) write.add(k);
+    }
+  }
+  if (read.size === 0 && write.size === 0 && filter.size === 0) return undefined;
+  return {
+    ...(read.size > 0 ? { read: [...read].sort() } : {}),
+    ...(write.size > 0 ? { write: [...write].sort() } : {}),
+    ...(filter.size > 0 ? { filter: [...filter].sort() } : {}),
+  };
+}
+
+function objectProps(node: Node | undefined): Node[] {
+  if (node?.type !== "ObjectExpression" || !Array.isArray(node.properties)) return [];
+  return node.properties.filter((p): p is Node => isNode(p) && p.type === "Property");
+}
+
+function propKey(prop: Node): string | undefined {
+  const key = child(prop, "key");
+  if (key === undefined) return undefined;
+  return nameOf(key) ?? (key.type === "Literal" && typeof key.value === "string" ? key.value : undefined);
+}
+
+function objectKeys(node: Node | undefined): string[] {
+  const keys: string[] = [];
+  for (const prop of objectProps(node)) {
+    const k = propKey(prop);
+    if (k !== undefined && !k.startsWith("AND") && !k.startsWith("OR") && !k.startsWith("NOT")) keys.push(k);
+  }
+  return keys;
 }
 
 /** Raw SQL: a data fact for each known table its text names. */

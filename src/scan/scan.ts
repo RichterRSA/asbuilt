@@ -46,7 +46,7 @@ export type ScanDatastore = {
   evidence: Evidence[];
 };
 
-export type ScanConnection = { from: string; to: string; evidence: Evidence[] };
+export type ScanConnection = { from: string; to: string; evidence: Evidence[]; calls?: string[] };
 
 /** What the code does, in the design's terms (see spec/scan.md). */
 export type Scan = {
@@ -129,6 +129,7 @@ export function buildScan(design: Design, files: readonly string[], facts: Fact[
     } else if (fact.fact === "publish" || fact.fact === "subscribe") {
       for (const store of queuesFor(design, fact)) use(store, fact.topic, fact.fact === "publish" ? "write" : "read");
     } else if (fact.fact === "package" || fact.fact === "http" || fact.fact === "env") {
+      const call = fact.fact === "http" ? formatHttpCall(fact) : undefined;
       for (const target of targetsOf(design, fact, where.service)) {
         if (target.startsWith("external:")) {
           const id = target.slice("external:".length);
@@ -136,10 +137,10 @@ export function buildScan(design: Design, files: readonly string[], facts: Fact[
           scan.externals[id] = external;
           external.evidence.push(evidence);
         }
-        connect(scan.connections, `service:${where.service}`, target, evidence);
+        connect(scan.connections, `service:${where.service}`, target, evidence, call);
         // An environment variable is read where the configuration is, not where it is used.
         if (where.component !== undefined && fact.fact !== "env") {
-          connect(scan.inner, `component:${where.service}/${where.component}`, target, evidence);
+          connect(scan.inner, `component:${where.service}/${where.component}`, target, evidence, call);
         }
       }
     } else if (fact.fact === "import") {
@@ -156,10 +157,10 @@ export function buildScan(design: Design, files: readonly string[], facts: Fact[
   return scan;
 }
 
-/** Adds evidence to the connection `from` → `to` of a list, adding the connection the first time. */
+/** Adds evidence (and an optional HTTP call) to the connection `from` → `to` of a list. */
 function connector() {
   const indexes = new Map<ScanConnection[], Map<string, ScanConnection>>();
-  return (list: ScanConnection[], from: string, to: string, evidence: Evidence) => {
+  return (list: ScanConnection[], from: string, to: string, evidence: Evidence, call?: string) => {
     const index = indexes.get(list) ?? new Map<string, ScanConnection>();
     indexes.set(list, index);
     let connection = index.get(`${from} ${to}`);
@@ -169,7 +170,17 @@ function connector() {
       list.push(connection);
     }
     connection.evidence.push(evidence);
+    if (call !== undefined) {
+      const calls = connection.calls ?? [];
+      if (!calls.includes(call)) calls.push(call);
+      connection.calls = calls;
+    }
   };
+}
+
+function formatHttpCall(fact: FactOf<"http">): string {
+  const url = "literal" in fact.url ? fact.url.literal : (fact.url.path ?? `$${fact.url.env}`);
+  return fact.method !== undefined ? `${fact.method} ${url}` : url;
 }
 
 /**

@@ -122,6 +122,20 @@ export function draftDesign(input: DraftInput): Drafted {
     if (inner.length > 0) file.connections = inner;
     design.services[id] = file;
   }
+  const usedComponents = new Set<string>();
+  for (const [id, file] of Object.entries(design.services)) {
+    for (const ep of file.endpoints ?? []) usedComponents.add(`component:${id}/${ep.component}`);
+    for (const conn of file.connections ?? []) {
+      if (conn.from.startsWith("component:")) usedComponents.add(conn.from);
+      if (conn.to.startsWith("component:")) usedComponents.add(conn.to);
+    }
+  }
+  for (const [id, file] of Object.entries(design.services)) {
+    if (file.components === undefined) continue;
+    for (const comp of Object.keys(file.components)) {
+      if (!usedComponents.has(`component:${id}/${comp}`)) delete file.components[comp];
+    }
+  }
   for (const connection of [...scan.connections, ...scan.inner]) {
     if (!known(connection.from) || !known(connection.to)) skipped.push(`${connection.from} ${connection.to}`);
   }

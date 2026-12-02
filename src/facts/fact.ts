@@ -47,7 +47,18 @@ const bodies = {
   package: { package: z.string() },
   http: { method: z.string().optional(), url: Url },
   env: { name: z.string() },
-  data: { store: Store, collection: z.string(), op: z.enum(["read", "write", "delete", "index"]).optional() },
+  data: {
+    store: Store,
+    collection: z.string(),
+    op: z.enum(["read", "write", "delete", "index"]).optional(),
+    fields: z
+      .object({
+        read: z.array(z.string()).optional(),
+        write: z.array(z.string()).optional(),
+        filter: z.array(z.string()).optional(),
+      })
+      .optional(),
+  },
   import: { to: z.string() },
 } as const;
 

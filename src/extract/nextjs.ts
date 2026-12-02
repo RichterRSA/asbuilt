@@ -2,7 +2,7 @@ import { posix } from "node:path";
 import type { Fact, FactOf } from "../facts/fact.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
 import { dependents } from "./js/packages.ts";
-import { child, directives, JS_FILE, type Node, nameOf, type Parsed, parse, walk } from "./js/parse.ts";
+import { child, directives, isNode, JS_FILE, type Node, nameOf, type Parsed, parse, walk } from "./js/parse.ts";
 
 /**
  * Next.js: route handlers and pages of the App Router, API routes and pages of the Pages Router, and server actions.
@@ -80,13 +80,15 @@ async function appRouterFacts(input: ExtractInput, file: string, rel: string): P
     return [route("GET", path, file, 1, parsed === undefined ? undefined : defaultExportName(parsed))];
   }
   const parsed = parse(file, await input.read(file));
+  const spans = declSpans(parsed);
   const facts: Fact[] = [];
   for (const entry of parsed.result.module.staticExports.flatMap((exp) => exp.entries)) {
     const name = entry.exportName.name;
     if (entry.isType || name === null || !METHODS.has(name)) continue;
     const local = entry.localName.name;
     const handler = local !== null && local !== name ? local : undefined;
-    facts.push(route(name, path, file, parsed.line(entry.start), handler));
+    const span = spans.get(local ?? name);
+    facts.push(route(name, path, file, parsed.line(entry.start), handler, span?.endLine));
   }
   return facts;
 }
@@ -112,8 +114,21 @@ function defaultExportName(parsed: Parsed): string | undefined {
   return undefined;
 }
 
-function route(method: string, path: string, file: string, line: number, handler?: string): FactOf<"route"> {
-  return { fact: "route", method, path, at: { file, line }, ...(handler === undefined ? {} : { handler }) };
+function route(
+  method: string,
+  path: string,
+  file: string,
+  line: number,
+  handler?: string,
+  endLine?: number,
+): FactOf<"route"> {
+  return {
+    fact: "route",
+    method,
+    path,
+    at: { file, line, ...(endLine === undefined ? {} : { endLine }) },
+    ...(handler === undefined ? {} : { handler }),
+  };
 }
 
 /**
@@ -124,25 +139,48 @@ async function actionFacts(input: ExtractInput, file: string): Promise<Fact[]> {
   const text = await input.read(file);
   if (!text.includes("use server")) return [];
   const parsed = parse(file, text);
+  const spans = declSpans(parsed);
   const facts: Fact[] = [];
-  const action = (name: string, offset: number): Fact => ({
+  const action = (name: string, offset: number, endLine?: number): Fact => ({
     fact: "action",
     name,
     file,
-    at: { file, line: parsed.line(offset) },
+    at: { file, line: parsed.line(offset), ...(endLine === undefined ? {} : { endLine }) },
   });
   if (directives(parsed.result.program.body).includes("use server")) {
     for (const entry of parsed.result.module.staticExports.flatMap((exp) => exp.entries)) {
       const name = entry.exportName.name;
-      if (!entry.isType && name !== null && entry.exportName.kind === "Name") facts.push(action(name, entry.start));
+      if (!entry.isType && name !== null && entry.exportName.kind === "Name") {
+        const span = spans.get(entry.localName.name ?? name);
+        facts.push(action(name, entry.start, span?.endLine));
+      }
     }
   }
   const exported = new Set(facts.map((fact) => (fact.fact === "action" ? fact.name : "")));
   walk(parsed.result.program, (node) => {
     const name = inlineActionName(node);
-    if (name !== undefined && !exported.has(name)) facts.push(action(name, node.start));
+    if (name !== undefined && !exported.has(name)) facts.push(action(name, node.start, parsed.line(node.end)));
   });
   return facts;
+}
+
+function declSpans(parsed: Parsed): Map<string, { startLine: number; endLine: number }> {
+  const spans = new Map<string, { startLine: number; endLine: number }>();
+  for (const stmt of parsed.result.program.body) {
+    const decl = stmt.type === "ExportNamedDeclaration" ? stmt.declaration : stmt;
+    if (!isNode(decl)) continue;
+    if (decl.type === "FunctionDeclaration") {
+      const name = nameOf(child(decl, "id"));
+      if (name !== undefined) spans.set(name, { startLine: parsed.line(decl.start), endLine: parsed.line(decl.end) });
+    } else if (decl.type === "VariableDeclaration" && Array.isArray(decl.declarations)) {
+      for (const d of decl.declarations) {
+        if (!isNode(d)) continue;
+        const name = nameOf(child(d, "id"));
+        if (name !== undefined) spans.set(name, { startLine: parsed.line(d.start), endLine: parsed.line(d.end) });
+      }
+    }
+  }
+  return spans;
 }
 
 /** The name of a function declared with `"use server"` at the start of its own body. */
