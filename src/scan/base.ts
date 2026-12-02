@@ -2,15 +2,21 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Located } from "../design/load.ts";
-import type { Extractor } from "../extract/extractor.ts";
 import { git, tryGit } from "../git.ts";
 import { type Change, compareDiffs } from "./change.ts";
 import type { Diff } from "./diff.ts";
-import { checkRepo } from "./run.ts";
+import { checkRepo, type ExtractOptions } from "./run.ts";
 
 export type BaseChecked =
   | { ok: false; problems: Located[] }
-  | { ok: true; base: { ref: string; commit: string; designed: boolean }; diff: Diff; change: Change };
+  | {
+      ok: true;
+      base: { ref: string; commit: string; designed: boolean };
+      diff: Diff;
+      change: Change;
+      /** The head scan's warnings, for people. */
+      warnings?: string[];
+    };
 
 const EMPTY: Diff = { items: [], connections: [], problems: [] };
 
@@ -23,7 +29,7 @@ const EMPTY: Diff = { items: [], connections: [], problems: [] };
 export async function checkAgainst(
   root: string,
   ref: string,
-  options: { design?: string; extractors?: readonly Extractor[] } = {},
+  options: { design?: string } & ExtractOptions = {},
 ): Promise<BaseChecked> {
   const head = await checkRepo(root, options);
   if (!head.ok) return head;
@@ -35,12 +41,10 @@ export async function checkAgainst(
   try {
     git(root, ["worktree", "add", "--quiet", "--detach", tree, commit]);
     const base = await checkRepo(join(tree, prefix), options);
-    return {
-      ok: true,
-      base: { ref, commit, designed: base.ok },
-      diff: head.diff,
-      change: compareDiffs(base.ok ? base.diff : EMPTY, head.diff),
-    };
+    const change = compareDiffs(base.ok ? base.diff : EMPTY, head.diff);
+    const result: BaseChecked = { ok: true, base: { ref, commit, designed: base.ok }, diff: head.diff, change };
+    if (head.scan.warnings !== undefined) result.warnings = head.scan.warnings;
+    return result;
   } finally {
     // Cleaning up mustn't hide what went wrong: if git can't remove the worktree, the folder goes anyway and the
     // prune forgets it.

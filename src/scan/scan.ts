@@ -19,6 +19,8 @@ export type ScanEndpoint = {
   component?: string;
   /** For a pattern: the triggers in the code it covers. */
   covers?: string[];
+  /** The names of the functions that handle it, where the code names them: what a likely rename is matched by. */
+  handlers?: string[];
   /** Files placed in another component than the endpoint's, with the component they are in. */
   misplaced?: { value: string; file: string; line: number; component: string }[];
   evidence: Evidence[];
@@ -53,6 +55,8 @@ export type Scan = {
   covers: Coverage[];
   conflicts: { file: string; services: string[] }[];
   summary: { files: number; facts: number; outside: number };
+  /** For people: what an extractor reported that this version couldn't use. */
+  warnings?: string[];
 };
 
 /** Builds a scan from the facts of a repository's files, placed and named by the design. */
@@ -204,6 +208,8 @@ function addEndpoint(design: Design, scan: Scan, where: Place, fact: EndpointFac
     }
   }
   entry.evidence.push(evidence);
+  const handler = fact.fact === "action" ? undefined : fact.handler;
+  if (handler !== undefined) entry.handlers = [...new Set([...(entry.handlers ?? []), handler])].sort();
 }
 
 function triggerOf(fact: EndpointFact): { trigger: Trigger; value: string } {

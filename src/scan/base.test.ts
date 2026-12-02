@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { cp, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
@@ -73,6 +73,52 @@ describe("checking a change against its base", async () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     try {
       expect(await main(["check", repo, "--base", "HEAD"])).toBe(0);
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
+describe("a renamed route", async () => {
+  const parent = await mkdtemp(join(tmpdir(), "asbuilt-rename-test-"));
+  const repo = join(parent, "shop");
+  await cp(join(import.meta.dirname, "../../examples/shop"), repo, { recursive: true });
+  run(repo, "init", "-q", "-b", "main");
+  run(repo, "add", ".");
+  run(repo, "commit", "-qm", "base");
+  const webhooks = join(repo, "api/src/routes/webhooks.ts");
+  await writeFile(webhooks, (await readFile(webhooks, "utf8")).replace('"/webhooks/payment"', '"/hooks/payfast"'));
+  afterAll(() => rm(parent, { recursive: true, force: true }));
+
+  it("is reported as a likely rename: the only such pair in its file", async () => {
+    const checked = await checkAgainst(repo, "main");
+    if (!checked.ok) throw new Error("the design should load");
+    expect(checked.change.renames).toEqual([
+      {
+        from: "endpoint:api/post-webhooks-payment",
+        to: "endpoint:api/post-hooks-payfast",
+        service: "api",
+        trigger: "route",
+        value: "POST /hooks/payfast",
+        by: { file: "api/src/routes/webhooks.ts" },
+      },
+    ]);
+  });
+
+  it("is written into the design by rename, keeping the old id, and then passes", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
+    try {
+      expect(await main(["check", repo, "--base", "main"])).toBe(1);
+      const report = String(log.mock.calls[0]?.[0]);
+      expect(report).toContain("Likely renames");
+      expect(report).toContain("asbuilt rename --base main");
+      expect(report).not.toContain("New drift");
+      expect(await main(["rename", repo, "--base", "main"])).toBe(0);
+      expect(String(log.mock.calls[1]?.[0])).toContain("Renamed 1");
+      expect(await readFile(join(repo, "docs/design/services/api.yaml"), "utf8")).toContain(
+        "  - { id: post-webhooks-payment, route: POST /hooks/payfast, component: routes, auth: signature }\n",
+      );
+      expect(await main(["check", repo, "--base", "main"])).toBe(0);
     } finally {
       log.mockRestore();
     }

@@ -156,6 +156,20 @@ An external that only calls in (a cron outside the repo, a webhook sender) has n
 datastores. `via` is `http`, `sdk`, `driver`, `queue`, `import` or `other`. A connection has no id: the pair `from`,
 `to` is its identity, so each pair appears once.
 
+**`extractors`**: map of id to `{ run, options?, about? }`: extractor programs the repository brings, for code the
+built-in extractors don't read (see [facts.md](facts.md#the-protocol)). `run` is the command and its arguments, a list
+of strings run without a shell, in the repository's root. `options` is handed to the program untouched. The id is the
+extractor's, and can't be a built-in extractor's.
+
+```yaml
+extractors:
+  django: { run: [python3, tools/asbuilt_django.py], options: { settings: shop.settings } }
+```
+
+A program is the repository's own code, so running one is up to whoever runs asbuilt: the command runs them unless
+told `--no-programs`, and a program embedding asbuilt, which may be reading code it doesn't trust, runs them only
+when it asks to.
+
 ### Detect
 
 A list of matchers; code matches the item if it matches any of them.

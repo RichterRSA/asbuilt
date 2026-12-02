@@ -1,7 +1,8 @@
 # asbuilt
 
 **Status: early. The format is a 0.x draft; the scanner reads Next.js, Fastify, Prisma and Kysely, imports, outbound
-HTTP and environment variables in TypeScript and JavaScript.**
+HTTP and environment variables in TypeScript and JavaScript, and runs extractor programs a repository brings for
+anything else.**
 
 asbuilt keeps an architecture design and the code it describes in step.
 
@@ -48,6 +49,7 @@ connections:
 npx @richterrsa/asbuilt diff            # the design in docs/design compared with the code here
 npx @richterrsa/asbuilt check           # the same; exits 1 on drift
 npx @richterrsa/asbuilt check --base origin/main   # only what the work since main moved, for CI
+npx @richterrsa/asbuilt rename --base origin/main  # write the likely renames since main into the design
 npx @richterrsa/asbuilt facts           # what the extractors found
 ```
 
@@ -68,12 +70,14 @@ In the design, not the code (2)
 
 `check --base <ref>` checks the code at the base too, in a temporary worktree, and fails only on what the change
 itself does: drift it adds, designed code it removes, design problems it brings. Drift the base already had doesn't
-fail every pull request, and planned items never fail. `--markdown` writes the report for a job summary:
+fail every pull request, and planned items never fail. An endpoint whose route changed, with the same handler, shows
+as a likely rename, and `asbuilt rename --base <ref>` writes the new route into the design under its old id.
+`--markdown` writes the report for a job summary:
 
 ```yaml
 - uses: actions/checkout@v4
   with: { fetch-depth: 0 }          # the base commit has to be there
-- run: npx @richterrsa/asbuilt@0.2.0 check --base origin/${{ github.base_ref }} --markdown >> "$GITHUB_STEP_SUMMARY"
+- run: npx @richterrsa/asbuilt@0.2.1 check --base origin/${{ github.base_ref }} --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 ## As a library
@@ -86,24 +90,32 @@ if (checked.ok) console.log(checked.diff.items.filter((item) => item.state === "
 ```
 
 `compareDiffs(base, branch)` says what a change moved: new drift, planned items now built, items gone, drift
-resolved. It is what a review wants, since the base's own drift isn't the change's. Untrusted code is fine: asbuilt
-reads files, never runs them, and doesn't follow links.
+resolved, and likely renames. It is what a review wants, since the base's own drift isn't the change's. Untrusted code
+is fine: asbuilt reads files, never runs them, and doesn't follow links. The extractor programs a design declares run
+only with `checkRepo(root, { programs: true })`, for a repository you trust.
 
 ## Any language
 
 Extractors report small facts ("this file registers `POST /orders`", "this line writes to `orders`"); the core does the
-rest. An extractor is a set of [ast-grep](https://ast-grep.github.io) rules or any program that writes JSON lines, so a
-new framework or language doesn't need changes to asbuilt itself.
+rest. An extractor can be any program that reads a list of files and writes facts as JSON Lines
+([the protocol](spec/facts.md#the-protocol)), so a new framework or language doesn't need changes to asbuilt itself.
+The design names the programs its repository brings:
+
+```yaml
+# docs/design/system.yaml
+extractors:
+  django: { run: [python3, tools/asbuilt_django.py] }
+```
 
 ## Plan
 
 1. The design format, its JSON Schemas and a validator. *(done)*
 2. Scanner core, the diff and the `asbuilt` command; extractors for Next.js and Prisma. *(done)*
 3. More TypeScript: Fastify, Kysely, imports, packages, outbound HTTP and environment variables (externals and the
-   connections between services and components). *(here now)* Then Express, Azure Functions, MongoDB, and extractor
-   programs over the protocol.
-4. Likely renames, and `init`: draft a design from the code.
-5. More languages, by rules first.
+   connections between services and components); extractor programs over the protocol. *(done)* Then Express, Azure
+   Functions and MongoDB.
+4. Likely renames *(done)*, and `init`: draft a design from the code.
+5. More languages: ast-grep rules, so most frameworks need no program.
 
 ## License
 

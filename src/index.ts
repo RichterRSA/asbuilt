@@ -3,11 +3,13 @@ export { checkDesign, type Design, type Problem } from "./design/check.ts";
 export { endpointId, slug } from "./design/ids.ts";
 export { jsonSchemas } from "./design/json-schema.ts";
 export { type Loaded, type Located, loadDesign } from "./design/load.ts";
+export { type Accepted, acceptRenames } from "./design/rename.ts";
 export { isPattern, routeKey, routeMatches, specificity } from "./design/routes.ts";
 export {
   AUTH,
   DATASTORE_KINDS,
   type Endpoint,
+  type ExtractorProgram,
   FORMAT_VERSION,
   Id,
   REF_KINDS,
@@ -25,10 +27,21 @@ export { kysely } from "./extract/kysely.ts";
 export { nextjs } from "./extract/nextjs.ts";
 export { outbound } from "./extract/outbound.ts";
 export { prisma } from "./extract/prisma.ts";
+export { ExtractorFailed, parseOutput, programExtractor, programExtractors } from "./extract/program.ts";
 export { FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind, sortFacts } from "./facts/fact.ts";
 export { guardedReader, MAX_FILE_BYTES, NotReadable } from "./files.ts";
 export { type BaseChecked, checkAgainst, failsCheck } from "./scan/base.ts";
 export { type Change, compareDiffs, unchanged } from "./scan/change.ts";
-export { type Diff, type DiffItem, type DiffProblem, diff, type State } from "./scan/diff.ts";
-export { BUILT_INS, type Checked, checkRepo, type Extraction, extractRepo, scanRepo } from "./scan/run.ts";
-export { buildScan, type Evidence, matchEndpoint, type Scan, type ScanEndpoint } from "./scan/scan.ts";
+export { type Diff, type DiffItem, type DiffProblem, diff, type FoundEndpoint, type State } from "./scan/diff.ts";
+export { likelyRenames, type Rename } from "./scan/renames.ts";
+export {
+  BUILT_INS,
+  type Checked,
+  checkRepo,
+  type Extraction,
+  type ExtractOptions,
+  extractorsFor,
+  extractRepo,
+  scanRepo,
+} from "./scan/run.ts";
+export { buildScan, type Evidence, matchEndpoint, type Scan, type ScanEndpoint, type Trigger } from "./scan/scan.ts";

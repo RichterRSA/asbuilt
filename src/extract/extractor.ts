@@ -17,7 +17,8 @@ export type Coverage = { kind: FactKind; root: string; store?: Store };
 /** What identifies a datastore's client in `data` facts. */
 export type Store = { package: string } | { env: string };
 
-export type Extracted = { facts: Fact[]; covers: Coverage[] };
+/** `warnings`: for people, such as a kind of fact this version of asbuilt doesn't know. */
+export type Extracted = { facts: Fact[]; covers: Coverage[]; warnings?: string[] };
 
 export type Extractor = {
   id: string;

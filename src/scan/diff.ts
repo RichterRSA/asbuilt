@@ -3,7 +3,7 @@ import { endpointId } from "../design/ids.ts";
 import type { Connection } from "../design/schema.ts";
 import type { FactKind } from "../facts/fact.ts";
 import { detectKinds } from "./detect.ts";
-import { detects, type Evidence, type Scan, type ScanConnection } from "./scan.ts";
+import { detects, type Evidence, type Scan, type ScanConnection, type ScanEndpoint, type Trigger } from "./scan.ts";
 
 /**
  * Every item's state: in both, planned (design only), drift (code only), or unchecked when no extractor looked for
@@ -11,7 +11,13 @@ import { detects, type Evidence, type Scan, type ScanConnection } from "./scan.t
  */
 export type State = "both" | "planned" | "drift" | "unchecked";
 
-export type DiffItem = { ref: string; state: State; detail?: string; evidence?: Evidence[] };
+export type DiffItem = { ref: string; state: State; detail?: string; evidence?: Evidence[]; endpoint?: FoundEndpoint };
+
+/**
+ * An endpoint as the code has it: its trigger (the design's, for a designed one), and the functions handling it.
+ * Comparing two diffs by these is how a likely rename is found.
+ */
+export type FoundEndpoint = { trigger: Trigger; value: string; handlers?: string[] };
 
 /** Something to fix that isn't a difference of items: a misplaced route, a file claimed by two services. */
 export type DiffProblem = { message: string; file?: string; line?: number };
@@ -53,7 +59,10 @@ export function diff(design: Design, scan: Scan): Diff {
       const state: State = hit !== undefined ? "both" : checked ? "planned" : "unchecked";
       const item: DiffItem = { ref: `endpoint:${id}/${endpointRef}`, state };
       if (hit?.covers !== undefined) item.detail = `covers ${hit.covers.length}`;
-      if (hit !== undefined) item.evidence = hit.evidence;
+      if (hit !== undefined) {
+        item.evidence = hit.evidence;
+        item.endpoint = foundEndpoint(hit);
+      }
       items.push(item);
     }
     for (const [endpointRef, hit] of Object.entries(found?.endpoints ?? {})) {
@@ -65,7 +74,8 @@ export function diff(design: Design, scan: Scan): Diff {
         });
       }
       if (designedIds.has(endpointRef)) continue;
-      items.push({ ref: `endpoint:${id}/${endpointRef}`, state: "drift", detail: hit.value, evidence: hit.evidence });
+      const ref = `endpoint:${id}/${endpointRef}`;
+      items.push({ ref, state: "drift", detail: hit.value, evidence: hit.evidence, endpoint: foundEndpoint(hit) });
     }
   }
 
@@ -182,5 +192,11 @@ function compareConnections(
   for (const [key, hit] of index) {
     if (!keys.has(key) && compared(hit.to)) result.push({ ref: key, state: "drift", evidence: hit.evidence });
   }
+  return result;
+}
+
+function foundEndpoint(endpoint: ScanEndpoint): FoundEndpoint {
+  const result: FoundEndpoint = { trigger: endpoint.trigger, value: endpoint.value };
+  if (endpoint.handlers !== undefined) result.handlers = endpoint.handlers;
   return result;
 }

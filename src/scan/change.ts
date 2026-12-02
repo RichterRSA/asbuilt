@@ -1,4 +1,5 @@
 import type { Diff, DiffItem, DiffProblem } from "./diff.ts";
+import { likelyRenames, type Rename } from "./renames.ts";
 
 /**
  * What a change does to the diff, comparing the diff before it (the base) with the diff after it (the branch). Only
@@ -15,6 +16,8 @@ export type Change = {
   resolved: DiffItem[];
   /** Problems (misplaced routes, files in two services) the base didn't have. */
   problems: DiffProblem[];
+  /** Removed endpoints and new drift that look like one endpoint under a new trigger. Both are listed above too. */
+  renames: Rename[];
 };
 
 export function compareDiffs(before: Diff, after: Diff): Change {
@@ -31,6 +34,7 @@ export function compareDiffs(before: Diff, after: Diff): Change {
       (item) => item.state === "drift" && nowRefs.get(item.ref)?.state !== "drift",
     ),
     problems: after.problems.filter((p) => !old.has(problem(p))),
+    renames: likelyRenames(before, after),
   };
 }
 

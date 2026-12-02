@@ -88,6 +88,13 @@ export const VIA = ["http", "sdk", "driver", "queue", "import", "other"] as cons
 
 const Connection = item({ from: Ref, to: Ref, via: z.enum(VIA).optional(), about: About });
 
+/** An extractor program the repository brings: the command to run, without a shell, and its options. */
+const ExtractorProgram = item({
+  run: z.array(z.string().min(1)).min(1),
+  options: z.record(z.string(), z.unknown()).optional(),
+  about: About,
+});
+
 export const SystemFile = item({
   asbuilt: z.literal(FORMAT_VERSION),
   system: Id,
@@ -98,6 +105,7 @@ export const SystemFile = item({
   externals: z.record(Id, External).optional(),
   datastores: z.record(Id, Datastore).optional(),
   connections: z.array(Connection).optional(),
+  extractors: z.record(Id, ExtractorProgram).optional(),
 });
 export type SystemFile = z.infer<typeof SystemFile>;
 
@@ -155,3 +163,4 @@ export type ServiceFile = z.infer<typeof ServiceFile>;
 export type Connection = z.infer<typeof Connection>;
 export type Endpoint = z.infer<typeof Endpoint>;
 export type Detect = z.infer<typeof Detect>;
+export type ExtractorProgram = z.infer<typeof ExtractorProgram>;

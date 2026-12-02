@@ -244,13 +244,19 @@ describe("compareDiffs", () => {
     };
     const change = compareDiffs(before, after);
     expect(
-      Object.fromEntries(Object.entries(change).map(([k, v]) => [k, v.map((x) => ("ref" in x ? x.ref : x.message))])),
+      Object.fromEntries(
+        Object.entries(change).map(([k, v]) => [
+          k,
+          v.map((x) => ("ref" in x ? x.ref : "message" in x ? x.message : x.from)),
+        ]),
+      ),
     ).toEqual({
       drift: ["endpoint:a/new-drift"],
       built: ["endpoint:a/planned"],
       removed: ["endpoint:a/kept"],
       resolved: ["endpoint:a/fixed"],
       problems: ["new"],
+      renames: [],
     });
   });
 });

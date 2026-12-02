@@ -12,10 +12,11 @@ what they mean.
 ## Kinds of extractor
 
 1. **Built-in.** Shipped with asbuilt for common stacks.
-2. **Rules.** ast-grep rules in YAML, each mapping a pattern's captures to a fact. ast-grep parses many languages via
-   tree-sitter, so most framework support needs rules only. Rules can ship with asbuilt or live in the scanned repo.
-3. **Programs.** Any executable that speaks the protocol below, written in whatever suits the language: Python's `ast`,
-   Roslyn for C#, ts-morph for TypeScript. For anything that needs types or real resolution.
+2. **Programs.** Any executable that speaks the protocol below, written in whatever suits the language: Python's `ast`,
+   Roslyn for C#, ts-morph for TypeScript. A design declares the programs its repository brings, under `extractors`
+   in `system.yaml` (see [design.md](design.md#fields)).
+3. **Rules** (planned, not built yet). ast-grep rules in YAML, each mapping a pattern's captures to a fact. ast-grep
+   parses many languages via tree-sitter, so most framework support would need rules only.
 
 ## The protocol
 
@@ -31,15 +32,19 @@ The core starts the program in the repository's root and writes one JSON object 
 }
 ```
 
-`files` lists the files to read, relative to `root` (an extractor may ignore files it doesn't understand). `options` is
-the extractor's configuration from the design's settings, passed through untouched.
+`files` lists the files to read, relative to `root` (an extractor may ignore files it doesn't understand). `repo` is the
+primary repo's id, or the system's when the design lists no repos. `options` is the extractor's `options` from the
+design, passed through untouched.
 
 The program writes facts to standard output as JSON Lines, one fact per line, and exits 0. It also writes, for each
 kind of fact it looked for, a coverage line `{"covers":{"kind":"route","root":"web/"}}`: the kind, the folder it looked
 in (`""` for the whole repository), and for `data` optionally the `store` it reads. Coverage is what lets the diff tell
-"not in the code" from "nothing looked" (see [scan.md](scan.md)). Standard error is a log for
-people. A non-zero exit fails the scan, naming the extractor. The core ignores fact kinds it doesn't know, with a
-warning, so newer extractors work with older cores.
+"not in the code" from "nothing looked" (see [scan.md](scan.md)). A root names a folder, so `web` is read as `web/`.
+Standard error is a log for people. A non-zero exit fails the scan, naming the extractor, and so does a line that
+isn't a fact or a coverage line, a fact about a file the program wasn't given, or more than 256 MB of output. The core
+ignores fact kinds it doesn't know, with a warning, so newer extractors work with older cores.
+
+The core can't see inside a program, so keeping it deterministic (below) is the program's part of the bargain.
 
 ## Facts
 
@@ -49,7 +54,7 @@ Every fact has:
 | --- | --- |
 | `fact` | Its kind (below) |
 | `at` | `{ file, line, endLine? }`: where it is, `file` relative to the root, lines from 1 |
-| `by` | The extractor's id; the core fills it in for programs |
+| `by` | The extractor's id; for a program, the core sets it to the id the design gives it |
 
 | Kind | Fields | Example |
 | --- | --- | --- |

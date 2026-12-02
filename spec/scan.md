@@ -47,7 +47,8 @@ A **scan** is what the code does, in the same shape as the design. The core buil
       "files": 41,
       "components": { "routes": { "files": 12 } },
       "endpoints": {
-        "post-orders": { "trigger": "route", "value": "POST /orders", "component": "routes", "evidence": [ ... ] },
+        "post-orders": { "trigger": "route", "value": "POST /orders", "component": "routes",
+                         "handlers": ["createOrder"], "evidence": [ ... ] },
         "any-admin": { "trigger": "route", "value": "ANY /admin/**", "component": "routes",
                        "covers": ["GET /admin/stats", "POST /admin/reindex"], "evidence": [ ... ] }
       },
@@ -66,8 +67,9 @@ A **scan** is what the code does, in the same shape as the design. The core buil
 }
 ```
 
-`evidence` entries are `{ file, line, by }`. `checked` lists the kinds of fact some extractor looked for in the
-service's files.
+`evidence` entries are `{ file, line, by }`. `handlers` are the names of the functions handling an endpoint, where the
+code names them. `checked` lists the kinds of fact some extractor looked for in the service's files. A scan may also
+have `warnings`, for people: what an extractor reported that this version of asbuilt couldn't use.
 
 Endpoints found in the code take the id of the designed endpoint their match key matches, or the id their trigger makes
 (see [design.md](design.md#ids-and-references)). Only targets the design doesn't know, which have no name to make an
@@ -89,11 +91,15 @@ Collections are compared only for datastores that list them. A service file's co
 of target it draws: one that draws a component's imports of other components is told of every undrawn one, one that
 draws no connection to collections isn't told of the tables each component reads.
 
-**Likely renames.** Given the previous scan, an endpoint that is now planned (in the design, gone from the code) and one
-that is now drift (in the code, not in the design) are reported as a likely rename when they share a service, a kind of
-trigger and a handler, or, for handlers with no name (inline functions are common), a file where they are the only
-such pair. Accepting it changes the design entry's trigger and writes its old id into it, so the endpoint
-keeps its history:
+**Likely renames.** Comparing a change's diff with its base's (`check --base`), an endpoint that was in both and is now
+planned (in the design, gone from the code) and one that is newly drift (in the code, not in the design) are reported
+as a likely rename when they share a service, a kind of trigger and a handler, or, for handlers with no name (inline
+functions are common), a file where they are the only such pair. A handler or a file shared by more than one such pair
+says nothing, and a pattern is never renamed. A rename still fails the check, as the drift and the removal it is,
+since the design doesn't say it yet.
+
+Accepting it (`asbuilt rename`) changes the design entry's trigger and writes its old id into it, so the endpoint
+keeps its history, and leaves the rest of the file as it was:
 
 ```yaml
   - { id: post-webhooks-payment, route: POST /hooks/payfast, component: routes }
@@ -109,11 +115,15 @@ asbuilt check [repo] [--design <dir>]     the diff; exits 1 on drift or a proble
 asbuilt check [repo] --base <ref> [--markdown]
                                           what the work since <ref> moved; exits 1 when it adds drift or a
                                           problem, or removes designed code
+asbuilt rename [repo] --base <ref>        writes the likely renames since <ref> into the design
 ```
+
+Each command runs the extractor programs the design declares (for `facts`, when there is a design that loads), unless
+given `--no-programs`.
 
 With `--base`, the commit `<ref>` names is checked out into a temporary worktree of the repository and checked too,
 and the two diffs are compared: new drift, removed (in both before, planned now), new problems, built (planned before,
-in both now) and resolved drift. Only the first three fail. A base with no design, or one that doesn't load, counts as
+in both now) and resolved drift, and the likely renames among them. Only the first three fail. A base with no design, or one that doesn't load, counts as
 an empty design. The design must load at the head; when it doesn't, or `<ref>` isn't a commit, the command exits 2.
 
 The files scanned are those git tracks or would track (so `.gitignore` applies), or every file outside `.git` and
