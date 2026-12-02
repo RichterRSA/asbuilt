@@ -45,6 +45,7 @@ describe("al: detection", () => {
       "route:",
       "subscribe:",
       "schedule:",
+      "http:",
       "action:",
       "import:",
       "package:",
@@ -337,6 +338,31 @@ describe("al: schedules", () => {
     expect(result.warnings?.[0]).toContain("src/a.al:6:");
   });
 
+  it("is at the handler's OnRun trigger, or its declaration, when the app defines the codeunit", async () => {
+    const code = `codeunit 70142 Worker
+{
+    procedure W()
+    var
+        Entry: Record "Job Queue Entry";
+    begin
+        TaskScheduler.CreateTask(Codeunit::"Kiln Cooler", 0, true);
+        TaskScheduler.CreateTask(Codeunit::"Kiln Plain", 0, true);
+        TaskScheduler.CreateTask(Codeunit::"Kiln Outside", 0, true);
+        Entry."Object ID to Run" := Codeunit::"Kiln Cooler";
+    end;
+}`;
+    const files = {
+      "src/b.al": `codeunit 70143 "Kiln Cooler"\n{\n    var\n        X: Integer;\n\n    trigger OnRun()\n    begin\n    end;\n}`,
+      "src/c.al": `\ncodeunit 70144 "Kiln Plain"\n{\n    procedure P() begin end;\n}`,
+    };
+    expect(await lines(code, ["schedule"], files)).toEqual([
+      'schedule {"name":"Kiln Cooler","once":true,"handler":"Kiln Cooler"} src/b.al:6',
+      'schedule {"name":"Kiln Plain","once":true,"handler":"Kiln Plain"} src/c.al:2',
+      'schedule {"name":"Kiln Outside","once":true,"handler":"Kiln Outside"} src/a.al:9',
+      'schedule {"name":"Kiln Cooler","handler":"Kiln Cooler"} src/b.al:6',
+    ]);
+  });
+
   it("reads a job queue entry's codeunit, whether it recurs, and how often", async () => {
     const entry = (set: string) => `codeunit 70141 Worker
 {
@@ -392,19 +418,111 @@ describe("al: http", () => {
     ]);
   });
 
-  it("warns for a URL built at run time", async () => {
-    const code = `codeunit 70151 Worker
+  it("is a setting for a field of a setup record, with the literal text after it", async () => {
+    const code = `table 70150 "Kiln Setup" { fields { field(1; "Base Url"; Text[250]) { } } }
+codeunit 70151 Worker
 {
-    procedure W()
+    var
+        Setup: Record "Kiln Setup";
+
+    procedure Direct()
     var
         Client: HttpClient;
     begin
-        Client.Get(Setup."Base Url" + '/x', Response);
+        Setup.Get();
+        Client.Get(Setup."Base Url", Response);
+        Client.Post(Setup."Base Url" + '/api/' + 'fire', Content, Response);
+    end;
+
+    procedure ViaVariable()
+    var
+        Client: HttpClient;
+        Url: Text;
+    begin
+        Url := Setup."Base Url" + '/api/var';
+        Client.Put(Url, Content, Response);
+    end;
+
+    procedure ViaProcedure()
+    var
+        Client: HttpClient;
+    begin
+        Client.Delete(BaseUrl() + '/api/proc', Response);
+    end;
+
+    procedure ViaRequest()
+    var
+        Request: HttpRequestMessage;
+    begin
+        Request.Method := 'POST';
+        Request.SetRequestUri(Setup."Base Url" + '/api/req');
+    end;
+
+    procedure Foreign()
+    var
+        Other: Record "Other Setup";
+        Client: HttpClient;
+    begin
+        Client.Get(Other."Remote Url" + '/x', Response);
+    end;
+
+    local procedure BaseUrl(): Text
+    begin
+        Setup.Get();
+        exit(Setup."Base Url");
+    end;
+}`;
+    expect(await lines(code, ["http"])).toEqual([
+      'http {"method":"GET","url":{"env":"Kiln Setup.Base Url"}} src/a.al:12',
+      'http {"method":"POST","url":{"env":"Kiln Setup.Base Url","path":"/api/fire"}} src/a.al:13',
+      'http {"method":"PUT","url":{"env":"Kiln Setup.Base Url","path":"/api/var"}} src/a.al:22',
+      'http {"method":"DELETE","url":{"env":"Kiln Setup.Base Url","path":"/api/proc"}} src/a.al:29',
+      'http {"method":"POST","url":{"env":"Kiln Setup.Base Url","path":"/api/req"}} src/a.al:37',
+      'http {"method":"GET","url":{"env":"Other Setup.Remote Url","path":"/x"}} src/a.al:45',
+    ]);
+  });
+
+  it("warns for a URL it can't follow to a setup field and literal text", async () => {
+    const urls = [
+      "Name + '/x'",
+      'Setup."Base Url" + Suffix',
+      "'/x' + Setup.\"Base Url\"",
+      "Twice",
+      'Temp."Base Url"',
+      'Setup."Base Url" + Format(1)',
+      "Counted()",
+      "Url",
+    ];
+    const code = `codeunit 70152 Worker
+{
+    var
+        Setup: Record "Kiln Setup";
+
+    procedure W(Name: Text; Suffix: Text)
+    var
+        Client: HttpClient;
+        Temp: Record "Kiln Setup" temporary;
+        Twice: Text;
+        Url: Text;
+    begin
+        Twice := Setup."Base Url";
+        Twice := Setup."Base Url" + '/b';
+${urls.map((url) => `        Client.Get(${url}, Response);`).join("\n")}
+    end;
+
+    procedure Counted(): Text
+    begin
+        if Setup.Get() then
+            exit(Setup."Base Url");
+        exit('');
     end;
 }`;
     const result = await run(code);
     expect(result.facts.filter((fact) => fact.fact === "http")).toEqual([]);
-    expect(result.warnings).toEqual(["src/a.al:7: an HTTP call whose URL isn't a literal isn't reported."]);
+    expect(result.warnings).toHaveLength(urls.length);
+    expect(result.warnings?.[0]).toBe(
+      "src/a.al:15: an HTTP call whose URL isn't a literal or a setup field with literal text isn't reported.",
+    );
   });
 });
 

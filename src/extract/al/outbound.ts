@@ -2,6 +2,7 @@ import type { Fact } from "../../facts/fact.ts";
 import { assignmentsTo, type Call, callOf, codeunitOf, receiverType, type Site } from "./calls.ts";
 import { enclosingCode } from "./objects.ts";
 import { field, identifierOf, lineOf, type Node, stringOf, walk } from "./parse.ts";
+import { settingUrl } from "./urls.ts";
 
 const HTTP_METHODS = new Set(["get", "post", "put", "delete", "patch"]);
 
@@ -9,7 +10,8 @@ const HTTP_METHODS = new Set(["get", "post", "put", "delete", "patch"]);
  * An `http` fact for a call of an `HttpClient` (`Client.Get('https://…', Response)`) or of an `HttpRequestMessage`
  * (`Request.SetRequestUri('https://…')`) whose URL is a literal. The method is the client's call, or the one the
  * request names in the same procedure (`Request.Method := 'POST'` or `Request.Method('POST')`), when it names one.
- * A URL built at run time, from a setup table or a concatenation, is a warning.
+ * A URL read from a field of a `Record` variable, with literal text after it, is a setting (see `settingUrl`). Any
+ * other URL built at run time is a warning.
  */
 export function httpFact(site: Site, call: Call): Fact | undefined {
   const type = receiverType(call);
@@ -23,17 +25,19 @@ export function httpFact(site: Site, call: Call): Fact | undefined {
   } else {
     return undefined;
   }
-  const url = stringOf(call.args[0]);
-  if (url === undefined) {
-    site.warnings.push(`${site.file}:${call.line}: an HTTP call whose URL isn't a literal isn't reported.`);
+  const literal = stringOf(call.args[0]);
+  const setting = literal === undefined ? settingUrl(site, call.args[0]) : undefined;
+  if (literal === undefined && setting === undefined) {
+    site.warnings.push(
+      `${site.file}:${call.line}: an HTTP call whose URL isn't a literal or a setup field with literal text isn't reported.`,
+    );
     return undefined;
   }
-  return {
-    fact: "http",
-    ...(method === undefined ? {} : { method }),
-    url: { literal: url },
-    at: { file: site.file, line: call.line },
-  };
+  const url =
+    setting !== undefined
+      ? { env: setting.setting, ...(setting.path === "" ? {} : { path: setting.path }) }
+      : { literal: literal ?? "" };
+  return { fact: "http", ...(method === undefined ? {} : { method }), url, at: { file: site.file, line: call.line } };
 }
 
 /** The one method a request names in its procedure, upper case. */

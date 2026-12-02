@@ -181,7 +181,7 @@ A list of matchers; code matches the item if it matches any of them.
 | Matcher | Matches |
 | --- | --- |
 | `{ package: <purl> }` | Use of a package, named by [Package URL](https://github.com/package-url/purl-spec) without a version: `pkg:npm/@sendgrid/mail`, `pkg:pypi/sendgrid`, `pkg:nuget/SendGrid` |
-| `{ env: <NAME> }` | A URL or connection string read from this environment variable |
+| `{ env: <NAME> }` | A URL or connection string read from this environment variable, or from a setting such as a Business Central setup field, `Table.Field` (`Tracker Setup.Carrier Api Url`) |
 | `{ host: <host> }` | A literal URL with this host (`api.sendgrid.com`). `*.` at the start matches any subdomain (`*.sendgrid.com`) |
 
 Detect hints exist for what the scanner can't see on its own, such as a URL built at runtime from configuration. They

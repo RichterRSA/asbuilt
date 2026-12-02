@@ -5,13 +5,14 @@ import { type App, findApps, ownPackage, packageFacts } from "./al/app.ts";
 import { type Access, type Ref, readCode } from "./al/code.ts";
 import { eventSubscribers } from "./al/events.ts";
 import { type AlObject, readObjects } from "./al/objects.ts";
-import { alParser, lineOf } from "./al/parse.ts";
+import { alParser, field, identifierOf, lineOf, walk } from "./al/parse.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor, Store } from "./extractor.ts";
 
 /** Microsoft's Base Application: where every table an app doesn't define is taken to be. */
 export const BASE_TABLES: Store = { package: "pkg:generic/microsoft/base-application" };
 
-type Defined = { kind: string; name: string; file: string; temporary: boolean };
+/** An object the app defines; `line` is where it starts, `run` where a codeunit's `OnRun` trigger does. */
+type Defined = { kind: string; name: string; file: string; temporary: boolean; line: number; run?: number };
 
 type Read = { defined: Defined[]; facts: Fact[]; accesses: Access[]; refs: Ref[] };
 
@@ -38,7 +39,17 @@ async function readApp(input: ExtractInput, app: App, warnings: string[]): Promi
 
 function readObject(file: string, object: AlObject, read: Read, warnings: string[]): void {
   const temporary = object.props.get("tabletype")?.text.toLowerCase() === "temporary";
-  read.defined.push({ kind: object.kind, name: object.name, file, temporary });
+  const run = [...walk(object.body)].find(
+    (node) => node.type === "trigger_declaration" && identifierOf(field(node, "name"))?.toLowerCase() === "onrun",
+  );
+  read.defined.push({
+    kind: object.kind,
+    name: object.name,
+    file,
+    temporary,
+    line: object.line,
+    ...(object.kind === "codeunit" && run !== undefined ? { run: lineOf(run) } : {}),
+  });
   read.facts.push(
     ...apiRoutes(file, object, warnings),
     ...eventSubscribers(file, object, warnings),
@@ -77,6 +88,19 @@ function dataFacts(read: Read, own: Store | undefined, manifest: string, warning
   return facts;
 }
 
+/**
+ * A schedule is where its handler is: when the codeunit a schedule runs is in the app, the schedule is at that
+ * codeunit's `OnRun` trigger, or its declaration without one. Otherwise it stays where the schedule is registered.
+ */
+function scheduleFacts(read: Read): Fact[] {
+  const codeunits = new Map(read.defined.filter((d) => d.kind === "codeunit").map((d) => [d.name.toLowerCase(), d]));
+  return read.facts.map((fact) => {
+    if (fact.fact !== "schedule" || fact.handler === undefined) return fact;
+    const handler = codeunits.get(fact.handler.toLowerCase());
+    return handler === undefined ? fact : { ...fact, at: { file: handler.file, line: handler.run ?? handler.line } };
+  });
+}
+
 /** An `import` for the first reference from a file to each other file of the app that declares what it refers to. */
 function importFacts(read: Read): Fact[] {
   const files = new Map(read.defined.map((d) => [`${d.kind}\u0000${d.name.toLowerCase()}`, d.file]));
@@ -101,14 +125,14 @@ async function extract(input: ExtractInput): Promise<Extracted> {
     const purl = ownPackage(manifest);
     const own: Store | undefined = purl === undefined ? undefined : { package: purl };
     for (const fact of [
-      ...read.facts,
+      ...scheduleFacts(read),
       ...dataFacts(read, own, `${app.dir}app.json`, warnings),
       ...importFacts(read),
       ...packageFacts(app, manifest, warnings),
     ]) {
       facts.set(JSON.stringify(fact), fact);
     }
-    for (const kind of ["route", "subscribe", "schedule", "action", "import", "package"] as const) {
+    for (const kind of ["route", "subscribe", "schedule", "http", "action", "import", "package"] as const) {
       covers.push({ kind, root: app.dir });
     }
     for (const store of own === undefined ? [BASE_TABLES] : [own, BASE_TABLES])

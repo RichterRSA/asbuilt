@@ -21,6 +21,10 @@ externals:
   carrier:
     name: Carrier notification service
     detect: [{ host: carrier.example.test }]
+  carrier-api:
+    name: Carrier shipment API
+    about: Where parcels are registered for shipping; its base URL is the Carrier Api Url field of the tracker's setup.
+    detect: [{ env: Tracker Setup.Carrier Api Url }]
 
 datastores:
   tracker-tables:
@@ -32,6 +36,7 @@ datastores:
     collections:
       Parcel: {}
       Parcel Event: { about: Append-only history of a parcel. }
+      Tracker Setup: { about: One row of settings. }
   base-tables:
     kind: relational
     engine: business-central
@@ -45,5 +50,6 @@ datastores:
 connections:
   - { from: service:tracker, to: external:depot-base, via: other }
   - { from: service:tracker, to: external:carrier, via: http }
+  - { from: service:tracker, to: external:carrier-api, via: http }
   - { from: service:tracker, to: datastore:tracker-tables, via: driver }
   - { from: service:tracker, to: datastore:base-tables, via: driver }

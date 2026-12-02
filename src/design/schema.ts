@@ -29,7 +29,12 @@ const Ref = z
 
 const About = z.string().optional();
 const Globs = z.array(z.string().min(1)).min(1);
-const EnvName = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "An environment variable name.");
+const EnvName = z
+  .string()
+  .regex(
+    /^(?:[A-Za-z_][A-Za-z0-9_]*|\S(?:.*\S)?\.\S(?:.*\S)?)$/,
+    "An environment variable name, or a setting as Table.Field, without spaces at either end of either part.",
+  );
 const Purl = z
   .string()
   .regex(/^pkg:[a-z0-9.+-]+(\/@?[^@\s/]+)+$/, "A package URL without a version, such as pkg:npm/@sendgrid/mail.");

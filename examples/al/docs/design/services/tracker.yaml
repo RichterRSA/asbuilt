@@ -2,6 +2,7 @@
 components:
   api: { paths: [src/Pages/ParcelApi.Page.al] }
   dispatch: { paths: [src/Codeunits/ParcelDispatcher.Codeunit.al] }
+  carrier: { paths: [src/Codeunits/CarrierClient.Codeunit.al] }
   notify: { paths: [src/Codeunits/ParcelNotifier.Codeunit.al] }
   screens: { paths: [src/Pages/ParcelList.Page.al, src/Pages/ParcelMap.Page.al] }
 
@@ -14,8 +15,8 @@ endpoints:
   - { route: "POST /api/gullwing/tracking/v1.0/companies({companyId})/parcels({id})/Microsoft.NAV.Reroute", component: api, about: Planned. }
   - { topic: "Codeunit::Sales-Post#OnAfterPostSalesDoc", source: event, component: dispatch }
   - { topic: "Table::Customer#OnAfterValidateEvent#Blocked", source: event, component: dispatch }
-  - { schedule: Parcel Notifier, once: true, component: dispatch, about: One minute after a parcel is delivered. }
-  - { schedule: Parcel Dispatcher, cron: "0 0 * * *", once: false, component: notify, about: The nightly sweep. }
+  - { schedule: Parcel Notifier, once: true, component: notify, about: One minute after a parcel is delivered. }
+  - { schedule: Parcel Dispatcher, cron: "0 0 * * *", once: false, component: dispatch, about: The nightly sweep. }
   - { action: Release Parcel, component: screens }
   - { action: Events, component: screens }
   - { action: MapReady, component: screens }

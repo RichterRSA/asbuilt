@@ -63,7 +63,7 @@ Every fact has:
 | Kind | Fields | Example |
 | --- | --- | --- |
 | `route` | `method`, `path`, `handler?`, `auth?`, `request?`, `response?` | A handler for `POST /orders`. `auth` is what a caller must present, as the design writes it (`none`, `user`, `service`, `signature`, `key`, `other`), when the code says. `request` and `response` are JSON Schemas when the extractor can read them from validation code |
-| `schedule` | `name`, `cron?`, `once?`, `handler?` | A timer or cron registration. `once` is `true` for work set to run once, later (a delayed task), `false` for work that repeats, absent when the code doesn't say |
+| `schedule` | `name`, `cron?`, `once?`, `handler?` | A timer or cron registration. `once` is `true` for work set to run once, later (a delayed task), `false` for work that repeats, absent when the code doesn't say. The `at` is the handler's location when the extractor knows where the handler is, otherwise where the schedule is registered |
 | `subscribe` | `topic`, `source?`, `store?`, `handler?` | A handler for a queue, topic or event. `source` is what delivers it (below); `store` is the client of the queue or storage it reads, as for `data` |
 | `action` | `name`, `file` | A function the client calls directly, such as an export of a `"use server"` file |
 | `publish` | `topic`, `store?` | Code that sends to a queue or topic. `store` as for `subscribe` |
@@ -246,10 +246,17 @@ matched without regard to case. It reports:
   literal `Entry."Recurring Job" := true` or `false` in the same procedure gives `once` (`false`, `true`), and for a
   recurring job a literal `Entry."No. of Minutes between Runs"` gives the `cron` when one expression says it: every `n`
   minutes under an hour (`*/n * * * *`), or every whole number of hours up to a day (`0 */h * * *`, `0 0 * * *`). The
-  `at` is where the job is made, not the codeunit;
+  `at` is the codeunit's `OnRun` trigger (its declaration, without one) when the app defines the codeunit, as a schedule is
+  where its handler is, and where the schedule is made when it doesn't;
 - an `http` for a call of an `HttpClient` (`Get`, `Post`, `Put`, `Delete`, `Patch`) or a `SetRequestUri` of an
   `HttpRequestMessage` whose URL is a literal. The method is the client's call, or the one the request names in the
-  same procedure (`Request.Method := 'POST'`, `Request.Method('POST')`), when it names exactly one;
+  same procedure (`Request.Method := 'POST'`, `Request.Method('POST')`), when it names exactly one. A URL read from a field
+  of a `Record` variable, with literal text after it, is a setting, like an environment variable: `url: { env:
+  "<Table>.<Field>", path: "<the text>" }` (`Setup."Carrier Api Url" + '/shipments'` is `Tracker Setup.Carrier Api
+  Url` with path `/shipments`; the table is the variable's, in or out of the app, and the names are unquoted). The URL
+  is followed through a local variable assigned once with `:=` in the same procedure, and through a call of a
+  parameterless procedure of the same object that has one `exit(value)`. No `env` fact is reported for the field: the
+  `http` fact names the setting, and a design's `detect: [{ env: "Tracker Setup.Carrier Api Url" }]` matches it;
 - a `data` fact for each table a `Record` variable's call reads (`Get`, `Find`, `FindFirst`, `FindLast`, `FindSet`, `Count`,
   `IsEmpty`, `CalcFields`, `CalcSums`), writes (`Insert`, `Modify`, `ModifyAll`, `Rename`) or deletes (`Delete`,
   `DeleteAll`), once for each table and `op` in an object. The variable is a parameter, a `var`, or a global of the
@@ -278,14 +285,16 @@ matched without regard to case. It reports:
 
 Left out, with a warning at its line where the code is there but not literal: an API page whose path isn't stated in
 literals; an `[EventSubscriber]` whose publisher or event isn't; a `TaskScheduler.CreateTask` whose first argument isn't
-`Codeunit::"Name"`; an `http` call whose URL is built at run time (from a setup table, say), which is most of them; a
+`Codeunit::"Name"`; an `http` call whose URL isn't a literal or a setup field with literal text (a parameter, a
+variable assigned more than once, a field in the middle of the text, a procedure with arguments or several `exit`s); a
 `Record` named by its table's id (`Record 18`). A file the grammar can't read in full also gets a warning, and what the
 parser recovered is still read. Not read: `RecordRef` and `FieldRef`, a table reached through a page's data items or a
 report's, the `modify` of an action, `actionref`, `separator`, `customaction` and
 `fileuploadaction`, `[IntegrationEvent]` publishers, the procedures of control add-ins, permission sets and reports. It covers
-`route`, `subscribe`, `schedule`, `action`, `import` and `package` in each app's folder, and `data` for the app's own
-package and the base application's; it
-doesn't cover `http`, since URLs are mostly built from setup. The parser is a native-free WebAssembly module, loaded
+`route`, `subscribe`, `schedule`, `http`, `action`, `import` and `package` in each app's folder, and `data` for the app's
+own package and the base application's. Covering `http` means an external or service a design points at with a host or
+setting hint shows as planned when no call reaches it, since the URLs are now read from setup fields too; a URL the
+extractor warns about is the one case it can miss. The parser is a native-free WebAssembly module, loaded
 only once an AL file of an app is read.
 
 **`kysely`.** In a package that depends on `kysely`, reports a `data` fact, with store `{ package: "pkg:npm/kysely" }`,
