@@ -86,7 +86,7 @@ async function readYaml<S extends z.ZodType>(
   if (parsed.success) return parsed.data;
   for (const issue of parsed.error.issues) {
     const path = issue.path.filter((key) => typeof key !== "symbol");
-    problems.push({ file, path, message: issue.message, ...lineOf(doc, lines, path) });
+    problems.push({ file, path, message: issueMessage(issue), ...lineOf(doc, lines, path) });
   }
   return undefined;
 }
@@ -118,4 +118,12 @@ function lineOf(doc: Document, lines: LineCounter, path: (string | number)[]) {
 
 function isMissing(error: unknown): boolean {
   return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+/** An issue for people: a bad key names the key and says what a key must be, which zod's own message doesn't. */
+function issueMessage(issue: z.core.$ZodIssue): string {
+  if (issue.code !== "invalid_key") return issue.message;
+  const key = issue.path.at(-1);
+  const why = issue.issues.map((inner) => inner.message).join("; ");
+  return `The key "${String(key)}": ${why}`;
 }

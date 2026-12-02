@@ -34,11 +34,13 @@ Every item has an **id**: what history, comments and other tools link to. Nobody
 
 - **Services, externals, datastores and components** are named by their key in the file (`api`, `sendgrid`). The name is
   the id: lower case letters, digits and hyphens, starting with a letter, at most 63 characters.
-- **Collections** are keyed by their real name, as the code uses it (`orders`, `syncLog`). The name is the id and the
-  match key.
+- **Collections** are keyed by their real name, as the code uses it (`orders`, `syncLog`, or Business Central's
+  `Sales Header`): any text on one line, without spaces at either end. The name is the id and the match key; in a
+  reference it is everything after the datastore's id and its `/` (`collection:bc/Salesperson/Purchaser`).
 - **Endpoints** are a list. Each may carry an `id`; without one, its id is made from its trigger (below):
   `GET /orders/{id}/refund` is `get-orders-id-refund`, the schedule `sendDailyDigest` is `schedule-send-daily-digest`,
-  the topic `order.placed` is `topic-order-placed`.
+  the topic `order.placed` is `topic-order-placed`. A made id longer than 63 characters keeps its first whole words
+  and ends in eight hex digits of the SHA-256 of all of it, so two long triggers that start alike make different ids.
 
 The scanner finds items by their **match key**, never by id: a route, a schedule name, a topic, a collection name, path
 globs. An item found in the code takes the id of the design item it matches, or the id its trigger makes.

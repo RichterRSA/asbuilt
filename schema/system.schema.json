@@ -315,7 +315,7 @@
             "type": "object",
             "propertyNames": {
               "type": "string",
-              "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+              "pattern": "^\\S(?:.*\\S)?$"
             },
             "additionalProperties": {
               "type": "object",
@@ -350,11 +350,11 @@
         "properties": {
           "from": {
             "type": "string",
-            "pattern": "^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint):[a-z][a-z0-9-]*\\/[a-z][a-z0-9-]*$|^collection:[a-z][a-z0-9-]*\\/[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+            "pattern": "^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint):[a-z][a-z0-9-]*\\/[a-z][a-z0-9-]*$|^collection:[a-z][a-z0-9-]*\\/\\S(?:.*\\S)?$"
           },
           "to": {
             "type": "string",
-            "pattern": "^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint):[a-z][a-z0-9-]*\\/[a-z][a-z0-9-]*$|^collection:[a-z][a-z0-9-]*\\/[A-Za-z0-9_][A-Za-z0-9_.-]*$"
+            "pattern": "^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint):[a-z][a-z0-9-]*\\/[a-z][a-z0-9-]*$|^collection:[a-z][a-z0-9-]*\\/\\S(?:.*\\S)?$"
           },
           "via": {
             "type": "string",

@@ -111,12 +111,17 @@ keeps its history, and leaves the rest of the file as it was:
 asbuilt facts [repo]                      the facts, as JSON Lines
 asbuilt scan  [repo] [--design <dir>]     the scan, as JSON
 asbuilt diff  [repo] [--design <dir>]     the diff: drift, planned and problems in full; --all lists the rest
-asbuilt check [repo] [--design <dir>]     the diff; exits 1 on drift or a problem
+asbuilt check [repo] [--design <dir>]     the diff; exits 1 on drift, in an item or a connection, or a problem
 asbuilt check [repo] --base <ref> [--markdown]
                                           what the work since <ref> moved; exits 1 when it adds drift or a
                                           problem, or removes designed code
 asbuilt rename [repo] --base <ref>        writes the likely renames since <ref> into the design
 ```
+
+`repo` defaults to the current folder. `--design` names a folder from the current one (not from `repo`), and defaults
+to `<repo>/docs/design`; a design's problems are shown at their files' paths from the current folder. With `--base`,
+the design must be inside the repository, since the base's design is read from the same place in its worktree.
+`facts` runs without a design, but not with a `--design` that doesn't load.
 
 Each command runs the extractor programs the design declares (for `facts`, when there is a design that loads), unless
 given `--no-programs`.

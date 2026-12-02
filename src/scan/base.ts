@@ -58,3 +58,9 @@ export async function checkAgainst(
 export function failsCheck(change: Change): boolean {
   return change.drift.length > 0 || change.removed.length > 0 || change.problems.length > 0;
 }
+
+/** Whether a diff fails `check`: drift, in an item or a connection, or a problem. */
+export function failsDiff(result: Diff): boolean {
+  const drift = (item: { state: string }) => item.state === "drift";
+  return result.items.some(drift) || result.connections.some(drift) || result.problems.length > 0;
+}

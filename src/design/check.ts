@@ -52,8 +52,11 @@ export function checkDesign(design: Design): Problem[] {
         const message = `Same route as ${other}, in the same component.`;
         problems.push({ file: name, path: ["endpoints", index, "route"], message });
       } else if (ids.has(id)) {
-        const where = endpoint.id === undefined ? "Its trigger gives" : "It has";
-        problems.push({ file: name, path: ["endpoints", index], message: `${where} the id "${id}", already used.` });
+        const message =
+          endpoint.id === undefined
+            ? `Its trigger gives the id "${id}", already used: give it an id of its own.`
+            : `It has the id "${id}", already used.`;
+        problems.push({ file: name, path: ["endpoints", index], message });
       }
       ids.add(id);
       if (key !== undefined && endpoint.route !== undefined) routes.set(key, endpoint.route);

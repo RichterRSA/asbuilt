@@ -11,16 +11,19 @@ export const Id = z
 export const REF_KINDS = ["service", "external", "datastore", "component", "endpoint", "collection"] as const;
 export type RefKind = (typeof REF_KINDS)[number];
 
-/** A collection's real name, as the code uses it: `orders`, `syncLog`, `public.invoices`. */
+/**
+ * A collection's real name, as the code uses it: `orders`, `syncLog`, `public.invoices`, or Business Central's
+ * `Sales Header`. Any text on one line, without spaces at either end.
+ */
 const CollectionName = z
   .string()
-  .regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/, "A collection name: letters, digits, underscores, dots and hyphens.");
+  .regex(/^\S(?:.*\S)?$/, "A collection name: its real name, without spaces at either end.");
 
 /** `kind:id` for top-level items, `kind:parent/id` for items inside a service or datastore. */
 const Ref = z
   .string()
   .regex(
-    /^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint):[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$|^collection:[a-z][a-z0-9-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*$/,
+    /^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint):[a-z][a-z0-9-]*\/[a-z][a-z0-9-]*$|^collection:[a-z][a-z0-9-]*\/\S(?:.*\S)?$/,
     "A reference is kind:id (service, external, datastore) or kind:parent/id (component, endpoint, collection).",
   );
 

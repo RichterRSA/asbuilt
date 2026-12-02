@@ -1,7 +1,10 @@
+import { createHash } from "node:crypto";
 import type { Endpoint } from "./schema.ts";
 
 /** An id's longest form. */
 const MAX = 63;
+/** Hex digits of the hash that ends an id made too long. */
+const HASH = 8;
 
 /**
  * An endpoint's id: the one written in the design, or else one made from its trigger, so nobody has to choose one.
@@ -26,6 +29,18 @@ export function slug(text: string): string {
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((word) => word !== "");
-  const id = words.join("-").slice(0, MAX).replace(/-+$/, "");
-  return /^[a-z]/.test(id) ? id : `e-${id}`.slice(0, MAX);
+  const joined = words.join("-");
+  return shorten(/^[a-z]/.test(joined) ? joined : `e-${joined}`);
+}
+
+/**
+ * An id that is too long keeps its first whole words and ends in a hash of all of it, so two long triggers that
+ * start alike still make different ids.
+ */
+function shorten(id: string): string {
+  if (id.length <= MAX) return id;
+  const hash = createHash("sha256").update(id).digest("hex").slice(0, HASH);
+  const room = MAX - HASH - 1;
+  const cut = id.lastIndexOf("-", room);
+  return `${id.slice(0, cut > 0 ? cut : room)}-${hash}`;
 }

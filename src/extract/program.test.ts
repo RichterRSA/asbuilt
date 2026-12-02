@@ -102,10 +102,12 @@ describe("running a program", async () => {
     expect(result.covers).toEqual([{ kind: "env", root: "" }]);
   });
 
-  it("fails the scan, naming the extractor, when the program fails or can't start", async () => {
+  it("fails the scan, naming the extractor and what ran, when the program fails or can't start", async () => {
     const read = () => Promise.resolve("");
     const failing = programExtractor("fail", { run: [node, "tools/fail.mjs"] }, "shop");
-    await expect(failing.extract({ root, files: [], read })).rejects.toThrow("Extractor fail exited with 3.");
+    await expect(failing.extract({ root, files: [], read })).rejects.toThrow(
+      `Extractor fail exited with 3 (ran ${JSON.stringify([node, "tools/fail.mjs"])} in ${root}).`,
+    );
     const missing = programExtractor("missing", { run: ["./tools/no-such-program"] }, "shop");
     await expect(missing.extract({ root, files: [], read })).rejects.toThrow("Extractor missing didn't start");
   });

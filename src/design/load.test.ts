@@ -171,6 +171,41 @@ connections:
     ]);
   });
 
+  it("takes a collection's real name, spaces and slashes too, and names a key it refuses", async () => {
+    const system = (collections: string) => SYSTEM.replace("{ orders: {}, syncLog: {} }", collections);
+    const good = await load({
+      "system.yaml": system('{ "Sales Header": {}, "Salesperson/Purchaser": {} }'),
+      "services/api.yaml": `${API}connections:
+  - { from: component:api/routes, to: "collection:main/Salesperson/Purchaser" }
+`,
+    });
+    expect(problems(good)).toEqual([]);
+    const bad = await load({ "system.yaml": system('{ " orders": {} }'), "services/api.yaml": API });
+    expect(problems(bad)).toEqual([
+      {
+        file: "system.yaml",
+        line: 8,
+        message: 'The key " orders": A collection name: its real name, without spaces at either end.',
+      },
+    ]);
+  });
+
+  it("says to give an endpoint an id when its made id is taken", async () => {
+    const loaded = await load({
+      "system.yaml": SYSTEM,
+      "services/api.yaml": `${API}  - { id: topic-done, route: "GET /done", component: routes }
+  - { topic: done, component: routes }
+`,
+    });
+    expect(problems(loaded)).toEqual([
+      {
+        file: "services/api.yaml",
+        line: 6,
+        message: 'Its trigger gives the id "topic-done", already used: give it an id of its own.',
+      },
+    ]);
+  });
+
   it("needs one primary repo, and services' repos to exist", async () => {
     const loaded = await load({
       "system.yaml": SYSTEM.replace(

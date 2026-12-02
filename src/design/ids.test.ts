@@ -26,4 +26,16 @@ describe("slug", () => {
     expect(slug("a".repeat(80))).toHaveLength(63);
     expect(slug(`${"ab-".repeat(21)}c`)).toMatch(/^[a-z][a-z0-9-]*[a-z0-9]$/);
   });
+
+  it("ends a long id in a hash, after whole words, so long triggers that start alike differ", () => {
+    const base = "POST /api/acme/docs/v1.0/companies({companyId})/salesOrders({id})/Microsoft.NAV.";
+    const release = slug(`${base}release`);
+    const reopen = slug(`${base}reopen`);
+    expect(release).not.toBe(reopen);
+    for (const id of [release, reopen]) {
+      expect(id.length).toBeLessThanOrEqual(63);
+      expect(id).toMatch(/^post-api-acme-docs-v1-0-companies-company-id-sales-[0-9a-f]{8}$/);
+    }
+    expect(slug(`${base}release`)).toBe(release);
+  });
 });

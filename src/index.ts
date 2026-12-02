@@ -30,7 +30,7 @@ export { prisma } from "./extract/prisma.ts";
 export { ExtractorFailed, parseOutput, programExtractor, programExtractors } from "./extract/program.ts";
 export { CoverageLine, FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind, OutputLine, sortFacts } from "./facts/fact.ts";
 export { guardedReader, MAX_FILE_BYTES, NotReadable } from "./files.ts";
-export { type BaseChecked, checkAgainst, failsCheck } from "./scan/base.ts";
+export { type BaseChecked, checkAgainst, failsCheck, failsDiff } from "./scan/base.ts";
 export { type Change, compareDiffs, unchanged } from "./scan/change.ts";
 export { type Diff, type DiffItem, type DiffProblem, diff, type FoundEndpoint, type State } from "./scan/diff.ts";
 export { likelyRenames, type Rename } from "./scan/renames.ts";

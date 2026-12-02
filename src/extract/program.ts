@@ -34,6 +34,8 @@ export function programExtractor(id: string, program: ExtractorProgram, repo: st
 
 function run(id: string, argv: string[], cwd: string, input: string): Promise<string> {
   const [command = "", ...args] = argv;
+  // What ran, for people: the design's `run`, in the folder it ran in.
+  const shown = `ran ${JSON.stringify(argv)} in ${cwd}`;
   return new Promise((resolve, reject) => {
     // Standard error is a log for people, so it goes where ours does.
     const child = spawn(command, args, { cwd, stdio: ["pipe", "pipe", "inherit"], shell: false });
@@ -46,10 +48,12 @@ function run(id: string, argv: string[], cwd: string, input: string): Promise<st
         reject(new ExtractorFailed(`Extractor ${id} wrote more than ${MAX_OUTPUT_BYTES} bytes.`));
       } else chunks.push(chunk);
     });
-    child.on("error", (error) => reject(new ExtractorFailed(`Extractor ${id} didn't start: ${error.message}`)));
+    child.on("error", (error) =>
+      reject(new ExtractorFailed(`Extractor ${id} didn't start (${shown}): ${error.message}`)),
+    );
     child.on("close", (code, signal) => {
       if (code === 0) resolve(Buffer.concat(chunks).toString("utf8"));
-      else reject(new ExtractorFailed(`Extractor ${id} exited with ${code ?? signal ?? "nothing"}.`));
+      else reject(new ExtractorFailed(`Extractor ${id} exited with ${code ?? signal ?? "nothing"} (${shown}).`));
     });
     // A program that exits without reading its input is fine; the broken pipe isn't an error of ours.
     child.stdin.on("error", () => {});

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { main } from "../cli.ts";
 import { GitFailed } from "../git.ts";
-import { checkAgainst } from "./base.ts";
+import { checkAgainst, failsDiff } from "./base.ts";
 
 const run = (cwd: string, ...args: string[]) =>
   execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.org", ...args], { cwd, stdio: "pipe" });
@@ -122,5 +122,15 @@ describe("a renamed route", async () => {
     } finally {
       log.mockRestore();
     }
+  });
+});
+
+describe("failsDiff", () => {
+  const item = (state: "both" | "drift") => ({ ref: "service:api", state, evidence: [] });
+  it("fails on drift in an item or a connection, or a problem", () => {
+    expect(failsDiff({ items: [item("both")], connections: [item("both")], problems: [] })).toBe(false);
+    expect(failsDiff({ items: [item("drift")], connections: [], problems: [] })).toBe(true);
+    expect(failsDiff({ items: [], connections: [item("drift")], problems: [] })).toBe(true);
+    expect(failsDiff({ items: [], connections: [], problems: [{ message: "x" }] })).toBe(true);
   });
 });

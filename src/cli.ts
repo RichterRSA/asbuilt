@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-import { resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
-import { loadDesign } from "./design/load.ts";
+import { type Located, loadDesign } from "./design/load.ts";
 import { acceptRenames } from "./design/rename.ts";
 import { ExtractorFailed } from "./extract/program.ts";
 import { GitFailed } from "./git.ts";
-import { checkAgainst, failsCheck } from "./scan/base.ts";
+import { checkAgainst, failsCheck, failsDiff } from "./scan/base.ts";
 import type { Change } from "./scan/change.ts";
 import { type Diff, type DiffItem, diff, type State } from "./scan/diff.ts";
 import type { Rename } from "./scan/renames.ts";
@@ -24,7 +24,8 @@ const USAGE = `Usage: asbuilt <command> [repo] [--design <dir>] [--json] [--all]
   rename --base <ref>
           writes the likely renames since <ref> into the design: new triggers, old ids kept.
 
-repo defaults to the current folder, --design to <repo>/docs/design. The extractor programs
+repo defaults to the current folder. --design is a folder from the current one, and defaults to
+<repo>/docs/design; with --base it must be inside the repository. The extractor programs
 the design declares run too; --no-programs leaves them out.`;
 
 type Values = {
@@ -65,11 +66,15 @@ async function command(argv: string[]): Promise<number> {
     return command === undefined && values.help !== true ? 2 : 0;
   }
   const root = resolve(repo);
-  const designDir = resolve(root, values.design ?? "docs/design");
+  // A --design given is from the current folder, as a shell completes it; the default is in the repository.
+  const designDir = values.design === undefined ? join(root, "docs/design") : resolve(values.design);
   if (command === "facts") {
-    // The design is optional here: without one that loads, only the built-in extractors run.
+    // The default design is optional here: without one that loads, only the built-in extractors run.
     const loaded = await loadDesign(designDir);
-    if (!loaded.ok && values.programs && !loaded.problems.some((p) => p.message === "system.yaml is missing.")) {
+    const missing = !loaded.ok && loaded.problems.some((p) => p.message === "system.yaml is missing.");
+    if (!loaded.ok && (values.design !== undefined || (values.programs && !missing))) {
+      printProblems(designDir, loaded.problems);
+      if (values.design !== undefined) return 2;
       console.error("The design doesn't load, so the extractor programs it declares don't run.");
     }
     const design = loaded.ok ? loaded.design : undefined;
@@ -91,11 +96,17 @@ async function command(argv: string[]): Promise<number> {
       console.error(`--base goes with check or rename.\n\n${USAGE}`);
       return 2;
     }
-    return checkBase(root, values.base, values, command === "rename" ? designDir : undefined);
+    // The base is checked in a worktree of the repository, so its design must be in the repository too.
+    const inRepo = relative(root, designDir);
+    if (inRepo.startsWith("..") || isAbsolute(inRepo)) {
+      console.error(`With --base, the design must be inside the repository: ${designDir} isn't in ${root}.`);
+      return 2;
+    }
+    return checkBase(root, values.base, { ...values, design: inRepo }, command === "rename" ? designDir : undefined);
   }
   const loaded = await loadDesign(designDir);
   if (!loaded.ok) {
-    for (const problem of loaded.problems) console.error(`${problem.file}:${problem.line ?? 1}: ${problem.message}`);
+    printProblems(designDir, loaded.problems);
     return 2;
   }
   const scan = await scanRepo(root, loaded.design, { programs: values.programs });
@@ -107,8 +118,15 @@ async function command(argv: string[]): Promise<number> {
   const result = diff(loaded.design, scan);
   if (values.json === true) console.log(JSON.stringify(result, null, 2));
   else console.log(report(result, values.all === true));
-  const failed = result.items.some((item) => item.state === "drift") || result.problems.length > 0;
-  return command === "check" && failed ? 1 : 0;
+  return command === "check" && failsDiff(result) ? 1 : 0;
+}
+
+/** A design's problems, each at its file's path from the current folder, so an editor can open it. */
+function printProblems(designDir: string, problems: Located[]): void {
+  for (const problem of problems) {
+    const file = relative(process.cwd(), join(designDir, problem.file));
+    console.error(`${file}:${problem.line ?? 1}: ${problem.message}`);
+  }
 }
 
 /** `check --base`; with `rename`, the design folder to write the likely renames into. */
@@ -123,7 +141,7 @@ async function checkBase(root: string, ref: string, values: Values, rename: stri
     return 2;
   }
   if (!checked.ok) {
-    for (const problem of checked.problems) console.error(`${problem.file}:${problem.line ?? 1}: ${problem.message}`);
+    printProblems(join(root, options.design ?? "docs/design"), checked.problems);
     return 2;
   }
   for (const warning of checked.warnings ?? []) console.error(warning);
