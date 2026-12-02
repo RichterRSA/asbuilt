@@ -1,7 +1,8 @@
 # asbuilt
 
 **Status: early. The format is a 0.x draft; the scanner reads Next.js, Fastify, Azure Functions (Node.js and Python), AL (Business Central), Prisma and Kysely,
-imports, outbound HTTP and environment variables in TypeScript and JavaScript, and runs extractor programs a repository
+imports, outbound HTTP and environment variables in TypeScript and JavaScript, the same and Azure SDK tables, blobs and
+queues in Python, and runs extractor programs a repository
 brings for anything else.**
 
 asbuilt keeps an architecture design and the code it describes in step.

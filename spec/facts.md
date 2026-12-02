@@ -222,6 +222,66 @@ endpoint for it then shows as planned. It covers `route`, `schedule`, `subscribe
 The parser, `@ast-grep/napi` with its Python grammar, is a native module, loaded only once a Python file of a function
 app is read.
 
+**`python`.** Python code, in any folder with `.py` files, outside `.venv`, `venv`, `env`, `site-packages`,
+`.python_packages`, `__pycache__` and `node_modules`. A **project** is a folder with a `pyproject.toml`, `setup.py`,
+`setup.cfg`, `host.json` or `requirements*.txt`; a file belongs to the nearest one above it, and files with none make a
+project of the repository's root. A project declares the distributions its `requirements*.txt` (and the files they
+include with `-r`), `pyproject.toml` (`[project]`, its optional dependencies and dependency groups, Poetry's tables),
+`setup.cfg` (`install_requires`, `extras_require`) and `setup.py` (an `install_requires=[…]` written in the call) list,
+by their PEP 503 names. It reports:
+
+- an `import` for the first import from a file of each other file of the repository, as a syntax tree reads it, at any
+  depth (inside a function too): `from .x import y`, `from . import x`, `import a.b.c` (the longest prefix that is a
+  module) and `from a.b import c` (the submodule `c` if there is one, else `a.b`). An absolute import is resolved from the
+  project's folder and its `src/`, and from the importing file's own folder (a script's siblings). A module is
+  `<path>.py` or `<path>/__init__.py`;
+- a `package` for an import of anything else that a project declares, `pkg:pypi/<distribution>`, at the import's line.
+  The distribution is the longest dotted prefix of the import with dots as hyphens that the project declares
+  (`azure.data.tables` is `azure-data-tables`, `google.cloud.storage` is `google-cloud-storage`; `-` and `_` are one),
+  else a fixed table of names that differ: `PIL` (`pillow`), `yaml` (`pyyaml`), `dateutil` (`python-dateutil`), `bs4`
+  (`beautifulsoup4`), `jwt` (`pyjwt`), `dotenv` (`python-dotenv`), `sklearn` (`scikit-learn`), `cv2` (`opencv-python`, or
+  its headless and contrib builds), `docx` (`python-docx`) and `fitz` (`pymupdf`). The standard library and an
+  undeclared package give nothing;
+- an `env` for each read of `os.environ["X"]`, `os.environ.get("X")` and `os.getenv("X")`, however `os` is imported
+  (`from os import environ, getenv`); setting `os.environ["X"] = …` isn't one;
+- an `http` for a call of `requests` or `httpx` (`get`, `post`, `put`, `patch`, `delete`, `head`, `options`, and
+  `request(method, url)`; `httpx.stream`), `urllib.request.urlopen` and `urllib.request.Request` (`POST` with `data`, else
+  `GET`, or the `method`), and the same methods of a `requests.Session`, `httpx.Client`, `httpx.AsyncClient` and
+  `aiohttp.ClientSession`, which are followed from where they are made through locals, `with … as`, and `self.x` (see
+  below). A client made with a `base_url` puts a relative path under it. The method is the call's, and is left out when
+  it is read from a variable. The URL is read as for the JavaScript `outbound`: a literal (`{}` where the code has a
+  part it doesn't state), or `{ env, path? }` when it starts with an environment read. Strings, f-strings (also
+  implicitly concatenated), `+`, `%` and `.format` text, `urljoin(base, path)`, and `.rstrip(…)` and `.strip()` of a value
+  are read, and names are followed when assigned once (in the function, or at module level), as are `self.x` assigned
+  once in the class, a call of a parameterless function or method of the file with one `return`, and a name imported from
+  another file of the repository (`from .config import API`, `config.API`). A parameter isn't followed: the caller may
+  pass another value. A call whose URL can't be read is left out, with no warning, as in `outbound`. A module-level
+  name or a parameter default that is an absolute URL is an `http` with no method, as in `outbound`;
+- `data` and `publish` for the Azure SDK, where the client is made in the code. A name is a string literal or
+  `${X}` for an environment read (a default is ignored, see [App settings](#app-settings)); any other, such as a
+  parameter, leaves the fact out. A client is made by a class (`TableClient`, `TableServiceClient`, `BlobServiceClient`,
+  `ContainerClient`, `BlobClient`, `QueueClient`, `QueueServiceClient`; also `.from_connection_string` and the `aio`
+  versions) or a method of a service client (`create_table_if_not_exists`, `create_table`, `get_table_client`,
+  `get_container_client`, `create_container`, `get_blob_client`, `get_queue_client`, `create_queue`). Tables, containers
+  (the `collection` is the container, for its blobs too) and queues are followed as above, and through a property of the
+  class that returns one. The `store` is `{ package: "pkg:pypi/azure-data-tables" }` for a table,
+  `{ package: "pkg:pypi/azure-storage-blob" }` for a container and a blob, and `{ package: "pkg:pypi/azure-storage-queue" }`
+  for a queue, not the connection string's setting: one setting, usually the function app's storage, serves all three,
+  and a design could not tell its tables from its queues by it. The `op` of a table's call is `write` for
+  `create_entity`, `upsert_entity`, `update_entity` and `submit_transaction`, `read` for `get_entity`, `query_entities`
+  and `list_entities`, `delete` for `delete_entity`; a blob's is `write` for `upload_blob` and the calls that set or copy
+  it, `read` for `download_blob`, `list_blobs` and the like, `delete` for `delete_blob`. A table or container that is
+  made but never used in a call listed here is a `data` with no `op`. A queue's `send_message` is a `publish`, with the
+  queue's name as `topic`; receiving isn't reported, as it names no handler.
+
+Not followed: a client or name passed as an argument, held in a container, or made in another file; a parameter's value
+or default; `sqlalchemy`, `psycopg`, `pymongo` and other databases; relative `base_url`s of `requests`, which has none;
+wildcard imports; dynamic imports (`importlib`, `__import__`); a distribution a project doesn't declare. A file that has
+syntax errors is read as far as the parser recovers. It covers `import`, `package`, `http` and `env` in each project's
+folder (the root's only when it is the only project, as `imports` does), and `data` and `publish` with the store of
+each SDK the project declares (`azure-data-tables`, `azure-storage-blob`, `azure-storage-queue`). The parser,
+`@ast-grep/napi` with its Python grammar, is a native module, loaded only once a project with Python files is read.
+
 **`al`.** A Business Central extension is a folder with an `app.json` and `.al` files under it; a file belongs to the app
 of the nearest `app.json` above it. Objects are read from a syntax tree (tree-sitter's AL grammar, run as WebAssembly by
 `web-tree-sitter`), so comments, strings, `''` escapes, `"quoted names"` and case are read as AL reads them. Names are

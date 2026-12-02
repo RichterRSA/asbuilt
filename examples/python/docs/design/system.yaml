@@ -1,0 +1,39 @@
+# yaml-language-server: $schema=../../../../schema/system.schema.json
+asbuilt: "0.1"
+system: parcel-tracker
+about: A small Python service that follows parcels with a carrier's API, keeps their status and announces changes.
+
+services:
+  tracker:
+    kind: service
+    paths: ["app/**"]
+    about: Asks the carrier for a parcel's status, keeps it in a table and announces a change on a queue.
+
+externals:
+  carrier:
+    name: Carrier tracking API
+    detect: [{ env: CARRIER_API_URL }]
+  imaging:
+    name: Pillow
+    about: Draws the parcel label.
+    detect: [{ package: pkg:pypi/pillow }]
+
+datastores:
+  parcels:
+    kind: key-value
+    engine: azure-table-storage
+    detect: [{ package: pkg:pypi/azure-data-tables }]
+    collections:
+      "${PARCEL_TABLE}": { about: The latest status of each parcel; parcels by default. }
+  events:
+    kind: queue
+    engine: azure-storage-queue
+    detect: [{ package: pkg:pypi/azure-storage-queue }]
+    collections:
+      "${EVENTS_QUEUE_NAME}": { about: A message for each status change; parcel-events by default. }
+
+connections:
+  - { from: service:tracker, to: external:carrier, via: http }
+  - { from: service:tracker, to: external:imaging, via: sdk }
+  - { from: service:tracker, to: datastore:parcels, via: driver }
+  - { from: service:tracker, to: datastore:events, via: queue }

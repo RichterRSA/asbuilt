@@ -12,6 +12,7 @@ import { nextjs } from "../extract/nextjs.ts";
 import { outbound } from "../extract/outbound.ts";
 import { prisma } from "../extract/prisma.ts";
 import { ExtractorFailed, programExtractors } from "../extract/program.ts";
+import { python } from "../extract/python.ts";
 import { pythonAzureFunctions } from "../extract/python-azure-functions.ts";
 import { type Fact, sortFacts } from "../facts/fact.ts";
 import { guardedReader, MAX_FILE_BYTES } from "../files.ts";
@@ -26,6 +27,7 @@ export const BUILT_INS: readonly Extractor[] = [
   fastify,
   azureFunctions,
   pythonAzureFunctions,
+  python,
   al,
   kysely,
   imports,

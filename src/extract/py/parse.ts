@@ -52,13 +52,16 @@ export function fieldOf(node: Node, name: string): Node | undefined {
 }
 
 /**
- * What each name a module imports stands for, as a dotted path: `import azure.functions as func` gives
+ * What each name a file imports stands for, as a dotted path: `import azure.functions as func` gives
  * `func → azure.functions`, `from azure.functions import AuthLevel` gives `AuthLevel → azure.functions.AuthLevel`.
  * Relative imports name nothing outside the repository and are left out.
  */
 function importMap(root: Node): Map<string, string> {
   const map = new Map<string, string>();
-  for (const statement of statements(root)) {
+  // Imports inside functions and `try` blocks bind names too, so every import statement counts.
+  for (const statement of root.findAll({
+    rule: { any: [{ kind: "import_statement" }, { kind: "import_from_statement" }] },
+  })) {
     if (statement.kind() === "import_statement") {
       for (const item of fieldNodes(statement, "name")) {
         if (item.kind() === "aliased_import") {

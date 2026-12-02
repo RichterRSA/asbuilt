@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=../../../../../schema/service.schema.json
+components:
+  entry: { paths: [app/main.py], about: Refreshes a parcel and draws its label. }
+  carrier: { paths: [app/carrier.py], about: The carrier's API. }
+  store: { paths: [app/store.py], about: The table of parcels. }
+  notify: { paths: [app/notify.py], about: The queue of changes. }
+  config: { paths: [app/config.py, app/__init__.py] }
+
+connections:
+  - { from: component:tracker/entry, to: component:tracker/carrier }
+  - { from: component:tracker/entry, to: component:tracker/store }
+  - { from: component:tracker/entry, to: component:tracker/notify }
+  - { from: component:tracker/carrier, to: component:tracker/config }
+  - { from: component:tracker/store, to: component:tracker/config }
+  - { from: component:tracker/notify, to: component:tracker/config }
+  - { from: component:tracker/carrier, to: external:carrier }
+  - { from: component:tracker/entry, to: external:imaging }
+  - { from: component:tracker/store, to: "collection:parcels/${PARCEL_TABLE}" }
+  - { from: component:tracker/notify, to: "collection:events/${EVENTS_QUEUE_NAME}" }
