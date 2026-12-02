@@ -35,6 +35,11 @@ export function resolveImport(
   return undefined;
 }
 
+/** Whether a specifier names a path through one of the aliases, rather than a package. */
+export function isAliased(specifier: string, aliases: Aliases): boolean {
+  return aliases.some((alias) => matchOf(alias, specifier) !== undefined);
+}
+
 /** What a specifier matches of an alias's `*`: `""` for an exact key; undefined when it doesn't match. */
 function matchOf(alias: Alias, specifier: string): string | undefined {
   if (!alias.wildcard) return specifier === alias.prefix ? "" : undefined;

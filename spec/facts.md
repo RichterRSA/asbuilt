@@ -388,7 +388,9 @@ kysely-codegen writes it), only its tables count, and `sql` templates count for 
 `data` for that store in each such package's folder.
 
 **`imports`.** Every `import`, `export … from`, `require(…)` and `import(…)` with a string. A relative one found among
-the repository's files is an `import` fact to that file; one of the repository's own packages (by its `package.json`
+the repository's files is an `import` fact to that file, and so is one through a path alias of the file's package (the
+`compilerOptions.paths` its `tsconfig.json` or `jsconfig.json` gives, as for `express`); one through an alias that
+names no file is left out. One of the repository's own packages (by its `package.json`
 name) is an `import` fact to that `package.json`; any other package is a `package` fact. Node's own modules are left
 out. It covers `import` and `package` in each package's folder (the repository's root package only when it is the only
 one).

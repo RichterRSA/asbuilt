@@ -3,11 +3,12 @@ import type { Fact } from "../facts/fact.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
 import { coveredRoots, repoPackages } from "./js/packages.ts";
 import { child, isNode, JS_FILE, type Node, nameOf, type Parsed, parse, stringOf, walk } from "./js/parse.ts";
-import { resolveImport } from "./js/resolve.ts";
+import { type Aliases, isAliased, readAliases, resolveImport } from "./js/resolve.ts";
 
 /**
  * Imports of JavaScript and TypeScript files: `import`, `export … from`, `require(…)` and `import(…)` with a string.
- * A relative import found among the repository's files is an `import` fact to that file. A package of the repository
+ * A relative import found among the repository's files is an `import` fact to that file, and so is one through a path
+ * alias of the file's package (`compilerOptions.paths`); an alias that names no file is left out. A package of the repository
  * itself (a workspace package, by its `package.json` name) is an `import` fact to that `package.json`. Any other
  * package is a `package` fact, with its npm package URL. Node's own modules are left out.
  */
@@ -21,14 +22,19 @@ async function extract(input: ExtractInput): Promise<Extracted> {
   const workspace = new Map<string, string>();
   for (const pkg of packages) if (pkg.name !== undefined) workspace.set(pkg.name, `${pkg.dir}package.json`);
   const known = new Set(input.files);
+  const dirs = packages.map((pkg) => pkg.dir).sort((a, b) => b.length - a.length);
+  const aliasesByDir = new Map<string, Aliases>();
+  for (const dir of dirs) aliasesByDir.set(dir, await readAliases(input, dir));
   const facts: Fact[] = [];
   for (const file of input.files) {
     if (!JS_FILE.test(file) || file.includes("node_modules/") || file.endsWith(".d.ts")) continue;
+    const dir = dirs.find((candidate) => file.startsWith(candidate));
+    const aliases = (dir === undefined ? undefined : aliasesByDir.get(dir)) ?? [];
     const parsed = parse(file, await input.read(file));
     walk(parsed.result.program, (node) => {
       const specifier = specifierOf(node);
       if (specifier === undefined) return;
-      const fact = factFor(specifier, parsed, node, workspace, known);
+      const fact = factFor(specifier, parsed, node, { workspace, known, aliases });
       if (fact !== undefined) facts.push(fact);
     });
   }
@@ -56,16 +62,17 @@ function specifierOf(node: Node): string | undefined {
   return undefined;
 }
 
+type Context = { workspace: ReadonlyMap<string, string>; known: ReadonlySet<string>; aliases: Aliases };
+
 function factFor(
   specifier: string,
   parsed: Parsed,
   node: Node,
-  workspace: Map<string, string>,
-  known: Set<string>,
+  { workspace, known, aliases }: Context,
 ): Fact | undefined {
   const at = { file: parsed.file, line: parsed.line(node.start) };
-  if (specifier.startsWith(".")) {
-    const to = resolveImport(parsed.file, specifier, known);
+  if (specifier.startsWith(".") || isAliased(specifier, aliases)) {
+    const to = resolveImport(parsed.file, specifier, known, aliases);
     return to === undefined || to === parsed.file ? undefined : { fact: "import", to, at };
   }
   if (specifier.startsWith("node:") || specifier.startsWith("/") || specifier.includes(":")) return undefined;

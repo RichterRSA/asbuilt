@@ -46,6 +46,26 @@ describe("imports", () => {
     ]);
   });
 
+  it("resolves a path alias of the file's own package, and leaves out one that names no file", async () => {
+    const result = await imports.extract(
+      memory({
+        "api/package.json": JSON.stringify({ name: "api" }),
+        "api/jsconfig.json": '{ "compilerOptions": { "paths": { "~/*": ["./*"] } } }',
+        "api/server/routes/index.js": "",
+        "api/server/index.js": [
+          "const routes = require('~/server/routes');",
+          "const gone = require('~/server/missing');",
+          "const express = require('express');",
+        ].join("\n"),
+        "web/package.json": JSON.stringify({ name: "web" }),
+        "web/a.js": "import x from '~/server/routes';",
+      }),
+    );
+    expect(
+      result.facts.map((fact) => ("to" in fact ? `import ${fact.to}` : `${fact.fact} ${String(fact.package)}`)),
+    ).toEqual(["import api/server/routes/index.js", "package pkg:npm/express", "package pkg:npm/~"]);
+  });
+
   it("names packages without their subpaths", () => {
     expect(packageName("@a/b/c")).toBe("@a/b");
     expect(packageName("lodash/fp")).toBe("lodash");
