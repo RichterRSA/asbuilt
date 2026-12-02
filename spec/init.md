@@ -1,0 +1,77 @@
+# init: drafting a design from the code
+
+`asbuilt init [repo] [--design <dir>] [--add] [--no-programs]` writes a design for code that has none, and with `--add`
+adds what a design lacks. The draft is held to one test: `asbuilt diff` on it finds **no drift and no problems**.
+Nothing is invented (every item is something the extractors found) and nothing found is left out. `repo` and
+`--design` are as for the other commands; the folder defaults to `<repo>/docs/design`. A draft has no `about:` fields
+and no placeholders: those are for people to write.
+
+## Without `--add`
+
+The command exits 2, writing nothing, when the folder already has a `system.yaml` or a `services/<id>.yaml` it would
+write. Otherwise it runs the built-in extractors (extractor programs live in a design, so there are none yet) and
+writes `system.yaml` and `services/<id>.yaml`, then prints what it wrote and counts: services, components, endpoints,
+datastores, externals, connections. The same repository gives the same files, byte for byte: everything is sorted.
+
+**Services.** One per app. The roots of an app are the roots the extractors' `covers` name. A root inside another is
+part of it; a root under which no fact was found is not an app. When the repository's own root is covered and holds
+facts outside the other roots, it is one app, and so are all of them. With no app found, the repository is one
+service. A service has `paths: ["<root>**"]` (`**` for the root), and its id is the folder's name, slugged, or, for the
+repository's root, the name in its `package.json` or `app.json` (scope removed), else the repository folder's. Two
+equal ids get `-2`, `-3`. Files outside every service are outside the design.
+
+`kind`: `function` when an Azure Functions extractor reported facts in it; else `extension` for AL; `web` for Next.js;
+else `service`.
+
+**Components.** Only files that carry facts, or are imported by a file in the same service, count. A service's source
+root is its `src/` when all of them are in it, else its root. There is one component per folder directly under the
+source root (`paths: ["<folder>/**"]`, id the folder's name slugged) and `main` (`paths: ["<root>*"]`) for files at the
+source root.
+
+**Endpoints.** Every route, schedule, topic and action found, in full (no patterns), in its file's component, in the
+form the scan matches: a route as `METHOD /path`; a schedule by name, with `cron` and `once` as stated; a topic with its
+`source` when the code states it; an action by name, or `file#name` when two files have the name. `auth` is written
+when the code states it. An endpoint gets an `id` of its own only where its trigger's id is already used.
+
+**Datastores.** One for each client named in `data`, `publish` and `subscribe` facts: `detect` is the client
+(`{ package }` or `{ env }`), `collections` the real names found. The id comes from the environment variable (without an
+ending such as `_URL`, `_CONNECTION_STRING`, `_CONN`) or the package's name (`@prisma/client` is `prisma`; an AL app's
+tables are `<app>-tables`). `kind` is guessed from the client: relational for SQL clients, Prisma, Kysely and AL
+tables; document for MongoDB and Cosmos; key-value for Azure Tables; blob for blob storage; queue for storage queues,
+Service Bus and Event Hubs, and for a client only seen through topics sent and taken; else `other`. AL tables, the app's
+own and the base application's, are `in: external:business-central`, an external `init` adds.
+
+**Externals.** For each literal-URL host the code calls (id: the main label of its registrable domain, so
+`api.stripe.com` is `stripe`; `detect: [{ host }]`); each environment variable or setting a URL is built from (id from
+its name without `_BASE_URL`, `_API_URL`, `_URL`, `_ENDPOINT`, `_HOST`, or for `Table.Field` the field; `detect: [{ env }]`);
+each package on the SDK list (`src/init/sdks.ts`, by package URL or prefix: payments, mail and SMS, AI, auth,
+monitoring, search, and AWS, Azure and Google cloud services; datastore clients are not on it); and each AL app
+dependency. Ids that collide are told apart in this order: SDKs first, then dependencies, hosts, environment
+variables; a later one that finds its id taken uses its full host slug, then `-2`, `-3`.
+
+**Connections.** In `system.yaml`, from each service to each datastore and external the code reaches, with `via`:
+`driver` (datastore), `queue` (queue datastore), `sdk` (package external), `http` (host or environment external), `other`
+(AL dependency). In a service file, every inner connection the scan finds: between components (imports), and from a
+component to a collection or an external. Since the diff compares the kinds of connection a design draws, drawing all of
+them leaves no drift.
+
+## With `--add`
+
+The design must load and check, else exit 2. The command extracts, takes the diff, and adds every **drift** item,
+changing and removing nothing:
+
+- endpoints, to the service file's `endpoints`, each in its file's component (the one that holds it, else a new one);
+- a datastore the code reaches that no design datastore detects (with its collections, and its external if it is in
+  Business Central and the design lacks it); a collection a datastore lacks;
+- an external for a host the design's externals don't detect;
+- connections, to `system.yaml` (with `via`) or the service file.
+
+A route, topic or action whose file is in no component gets a component made as above (the folder under the service's
+source root, or `main`), added to the service file; when the file is in no service either, it is reported as not added.
+So is drift the format can't write, such as a collection name with spaces at its ends.
+
+Files are edited as text: lines are inserted after the last item of a list or map, in the house style, and nothing else
+in the file changes, comments included. A missing `services/<id>.yaml` is made. The run prints what it added; a second
+run adds nothing. What the diff doesn't call drift isn't added: a package that is a service's SDK, or an environment
+variable a URL is built from, that no external's `detect` names, shows no drift, so the person who writes the external
+does it.

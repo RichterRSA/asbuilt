@@ -1,0 +1,39 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`init on each example > drafts the style of a small design 1`] = `
+"# yaml-language-server: $schema=https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/system.schema.json
+asbuilt: "0.1"
+system: functions
+
+services:
+  functions:
+    kind: function
+    paths: ["**"]
+
+datastores:
+  invoice-storage:
+    kind: queue
+    detect: [{ env: INVOICE_STORAGE }]
+    collections:
+      invoice-render: {}
+
+connections:
+  - { from: service:functions, to: datastore:invoice-storage, via: queue }
+"
+`;
+
+exports[`init on each example > drafts the style of a small design 2`] = `
+"# yaml-language-server: $schema=https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/service.schema.json
+components:
+  functions: { paths: [src/functions/**] }
+
+endpoints:
+  - { route: "GET /api/invoices/{id}", component: functions, auth: key }
+  - { route: POST /api/invoices, component: functions, auth: none }
+  - { schedule: sendReminders, component: functions, cron: 0 0 8 * * 1-5, once: false }
+  - { topic: invoice-render, component: functions, source: queue }
+
+connections:
+  - { from: component:functions/functions, to: collection:invoice-storage/invoice-render }
+"
+`;

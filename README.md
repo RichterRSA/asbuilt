@@ -42,6 +42,7 @@ connections:
 - [spec/design.md](spec/design.md): the design files
 - [spec/facts.md](spec/facts.md): how extractors report what they find, in any language
 - [spec/scan.md](spec/scan.md): how facts become a scan, and the diff
+- [spec/init.md](spec/init.md): `asbuilt init`, drafting a design from the code
 - [examples/shop](examples/shop): a small system whose design and code disagree on purpose
 - [examples/notes](examples/notes): a Next.js and Prisma app, to scan
 
@@ -52,6 +53,7 @@ npx @richterrsa/asbuilt diff            # the design in docs/design compared wit
 npx @richterrsa/asbuilt check           # the same; exits 1 on drift
 npx @richterrsa/asbuilt check --base origin/main   # only what the work since main moved, for CI
 npx @richterrsa/asbuilt rename --base origin/main  # write the likely renames since main into the design
+npx @richterrsa/asbuilt init            # draft a design from the code (--add: add the drift to an existing one)
 npx @richterrsa/asbuilt facts           # what the extractors found
 ```
 
@@ -116,7 +118,7 @@ extractors:
 3. More TypeScript: Fastify, Kysely, imports, packages, outbound HTTP and environment variables (externals and the
    connections between services and components); extractor programs over the protocol. *(done)* Azure Functions
    *(done)*. Then Express and MongoDB.
-4. Likely renames *(done)*, and `init`: draft a design from the code.
+4. Likely renames *(done)*, and `init`: draft a design from the code *(done)*.
 5. More languages: ast-grep rules, so most frameworks need no program. The parser is in (`@ast-grep/napi` with its
    Python grammar, in `src/extract/py/`), and Azure Functions in Python is the first extractor to use it *(done)*. Next:
    Django and FastAPI, then rules a repository can bring.

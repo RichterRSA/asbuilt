@@ -129,6 +129,8 @@ asbuilt check [repo] --base <ref> [--markdown]
                                           what the work since <ref> moved; exits 1 when it adds drift or a
                                           problem, or removes designed code
 asbuilt rename [repo] --base <ref>        writes the likely renames since <ref> into the design
+asbuilt init  [repo] [--design <dir>] [--add]
+                                          drafts a design (see init.md); --add adds the drift to one
 ```
 
 `repo` defaults to the current folder. `--design` names a folder from the current one (not from `repo`), and defaults

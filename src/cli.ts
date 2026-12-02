@@ -5,6 +5,7 @@ import { type Located, loadDesign } from "./design/load.ts";
 import { acceptRenames } from "./design/rename.ts";
 import { ExtractorFailed } from "./extract/program.ts";
 import { GitFailed } from "./git.ts";
+import { initCommand } from "./init/command.ts";
 import { checkAgainst, failsCheck, failsDiff } from "./scan/base.ts";
 import type { Change } from "./scan/change.ts";
 import { type Diff, type DiffItem, diff, type State } from "./scan/diff.ts";
@@ -23,6 +24,9 @@ const USAGE = `Usage: asbuilt <command> [repo] [--design <dir>] [--json] [--all]
           removes designed code. --markdown writes the report for a pull request or CI summary.
   rename --base <ref>
           writes the likely renames since <ref> into the design: new triggers, old ids kept.
+  init [--add]
+          drafts a design from the code, so \`diff\` of it finds no drift; with --add, adds what a design lacks
+          to the one that is there, and changes nothing in it. Without --add, the folder must not have a design.
 
 repo defaults to the current folder. --design is a folder from the current one, and defaults to
 <repo>/docs/design; with --base it must be inside the repository. The extractor programs
@@ -57,6 +61,7 @@ async function command(argv: string[]): Promise<number> {
       all: { type: "boolean" },
       base: { type: "string" },
       markdown: { type: "boolean" },
+      add: { type: "boolean" },
       help: { type: "boolean" },
     },
   });
@@ -82,6 +87,11 @@ async function command(argv: string[]): Promise<number> {
     for (const warning of warnings) console.error(warning);
     for (const fact of facts) console.log(JSON.stringify(fact));
     return 0;
+  }
+  if (command === "init") return initCommand(root, designDir, values.add === true, { programs: values.programs });
+  if (values.add === true) {
+    console.error(`--add goes with init.\n\n${USAGE}`);
+    return 2;
   }
   if (!["scan", "diff", "check", "rename"].includes(command)) {
     console.error(`No command "${command}".\n\n${USAGE}`);

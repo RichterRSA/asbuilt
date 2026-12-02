@@ -1,0 +1,203 @@
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { main } from "../cli.ts";
+import { loadDesign } from "../design/load.ts";
+import { diff } from "../scan/diff.ts";
+import { scanRepo } from "../scan/run.ts";
+import { addDrift } from "./add.ts";
+import { appendItem, insertEntry } from "./edit.ts";
+import { storeKindFromPackage, viaOfExternal } from "./guess.ts";
+import { externalIdFromEnv, externalIdFromHost, serviceId, storeIdFromEnv, storeIdFromPackage } from "./names.ts";
+import { initRepo } from "./run.ts";
+import { sdkExternal } from "./sdks.ts";
+
+const EXAMPLES = join(import.meta.dirname, "..", "..", "examples");
+const dirs: string[] = [];
+const scratch = async () => {
+  const dir = await mkdtemp(join(tmpdir(), "asbuilt-init-"));
+  dirs.push(dir);
+  return dir;
+};
+afterEach(async () => {
+  vi.restoreAllMocks();
+  for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
+});
+
+async function driftOf(root: string, design: string) {
+  const loaded = await loadDesign(design);
+  if (!loaded.ok) throw new Error(JSON.stringify(loaded.problems));
+  const result = diff(loaded.design, await scanRepo(root, loaded.design, { programs: false }));
+  const found = [...result.items, ...result.connections].filter((item) => item.state === "drift");
+  return { drift: found.map((item) => item.ref), problems: result.problems };
+}
+
+async function loaded(dir: string) {
+  const result = await loadDesign(dir);
+  if (!result.ok) throw new Error(JSON.stringify(result.problems));
+  return result.design;
+}
+
+describe("init on each example", async () => {
+  const names = await readdir(EXAMPLES);
+  it.each(names)("%s drafts a design with no drift and no problems", async (name) => {
+    const dir = await scratch();
+    await initRepo(join(EXAMPLES, name), dir);
+    expect(await driftOf(join(EXAMPLES, name), dir)).toEqual({ drift: [], problems: [] });
+  });
+
+  it("writes the same bytes twice", async () => {
+    const [a, b] = [await scratch(), await scratch()];
+    await initRepo(join(EXAMPLES, "shop"), a);
+    await initRepo(join(EXAMPLES, "shop"), b);
+    for (const file of ["system.yaml", "services/api.yaml", "services/web.yaml"]) {
+      expect(await readFile(join(a, file), "utf8")).toBe(await readFile(join(b, file), "utf8"));
+    }
+  });
+
+  it("drafts the style of a small design", async () => {
+    const dir = await scratch();
+    await initRepo(join(EXAMPLES, "functions"), dir);
+    expect(await readFile(join(dir, "system.yaml"), "utf8")).toMatchSnapshot();
+    expect(await readFile(join(dir, "services", "functions.yaml"), "utf8")).toMatchSnapshot();
+  });
+});
+
+describe("the command", () => {
+  it("refuses a folder that has a design, and writes nothing", async () => {
+    const dir = await scratch();
+    await writeFile(join(dir, "system.yaml"), "x: 1\n");
+    vi.spyOn(console, "log").mockImplementation(() => undefined);
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await main(["init", join(EXAMPLES, "notes"), "--design", dir])).toBe(2);
+    expect(error.mock.calls.flat().join("\n")).toContain("already exists");
+    expect(await readdir(dir)).toEqual(["system.yaml"]);
+  });
+
+  it("refuses --add where there is no design", async () => {
+    const dir = await scratch();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await main(["init", join(EXAMPLES, "notes"), "--design", dir, "--add"])).toBe(2);
+  });
+});
+
+describe("names", () => {
+  it("makes ids from env names, packages and hosts", () => {
+    expect(storeIdFromEnv("ORDERS_DB_URL")).toBe("orders");
+    expect(storeIdFromEnv("STORAGE_CONNECTION_STRING")).toBe("storage");
+    expect(storeIdFromEnv("MONGO_URL")).toBe("mongo");
+    expect(storeIdFromEnv("URL")).toBe("url");
+    expect(externalIdFromEnv("PAYMENTS_BASE_URL")).toBe("payments");
+    expect(externalIdFromEnv("Tracker Setup.Carrier Api Url")).toBe("carrier");
+    expect(storeIdFromPackage("pkg:npm/@prisma/client")).toBe("prisma");
+    expect(storeIdFromPackage("pkg:npm/mongodb")).toBe("mongodb");
+    expect(storeIdFromPackage("pkg:generic/acme/parcels")).toBe("parcels-tables");
+    expect(externalIdFromHost("api.stripe.com")).toBe("stripe");
+    expect(externalIdFromHost("service.example.co.uk")).toBe("example");
+    expect(serviceId("apps/web-app/", "root")).toBe("web-app");
+    expect(serviceId("", "My App")).toBe("my-app");
+  });
+});
+
+describe("guesses", () => {
+  it("guesses a datastore's kind from its client", () => {
+    expect(storeKindFromPackage("pkg:npm/@prisma/client")).toBe("relational");
+    expect(storeKindFromPackage("pkg:npm/mongodb")).toBe("document");
+    expect(storeKindFromPackage("pkg:pypi/azure-data-tables")).toBe("key-value");
+    expect(storeKindFromPackage("pkg:npm/@azure/storage-blob")).toBe("blob");
+    expect(storeKindFromPackage("pkg:npm/@azure/service-bus")).toBe("queue");
+    expect(storeKindFromPackage("pkg:generic/acme/app")).toBe("relational");
+    expect(storeKindFromPackage("pkg:npm/unknown")).toBe("other");
+  });
+
+  it("guesses how a connection to an external is made", () => {
+    expect(viaOfExternal([{ host: "a.example" }])).toBe("http");
+    expect(viaOfExternal([{ package: "pkg:npm/stripe" }])).toBe("sdk");
+    expect(viaOfExternal([{ package: "pkg:generic/a/b" }])).toBe("other");
+  });
+});
+
+describe("the SDK list", () => {
+  it("names the services of known SDKs, and not datastore clients", () => {
+    expect(sdkExternal("pkg:npm/stripe")).toBe("stripe");
+    expect(sdkExternal("pkg:pypi/anthropic")).toBe("anthropic");
+    expect(sdkExternal("pkg:npm/@sendgrid/mail")).toBe("sendgrid");
+    expect(sdkExternal("pkg:npm/@aws-sdk/client-ses")).toBe("aws-ses");
+    expect(sdkExternal("pkg:npm/@azure/msal-node")).toBe("microsoft-identity");
+    expect(sdkExternal("pkg:pypi/azure-ai-textanalytics")).toBe("azure-ai-textanalytics");
+    expect(sdkExternal("pkg:npm/@sentry/node")).toBe("sentry");
+    expect(sdkExternal("pkg:npm/@google-cloud/storage")).toBeUndefined();
+    expect(sdkExternal("pkg:npm/fastify")).toBeUndefined();
+    expect(sdkExternal("pkg:npm/stripe-mock-helper")).toBeUndefined();
+  });
+});
+
+describe("collisions", () => {
+  it("gives two externals that make the same id different ones", async () => {
+    const root = await scratch();
+    const code = 'fetch("https://api.acme.com/v1");\nfetch("https://api.acme.io/v1");\n';
+    await writeFile(join(root, "package.json"), '{"name":"x"}');
+    await writeFile(join(root, "a.ts"), code);
+    const dir = await scratch();
+    const { design } = await initRepo(root, dir);
+    expect(Object.keys(design.system.externals ?? {})).toEqual(["acme", "api-acme-io"]);
+    expect(await driftOf(root, dir)).toEqual({ drift: [], problems: [] });
+  });
+});
+
+describe("edits", () => {
+  it("appends a line and leaves the rest of the text alone", () => {
+    const source = "a: 1 # one\nendpoints:\n  - { route: GET /a, component: x } # note\n  # end\nb: 2\n";
+    const out = appendItem(source, "endpoints", { route: "GET /b", component: "x" });
+    expect(out).toBe(
+      "a: 1 # one\nendpoints:\n  - { route: GET /a, component: x } # note\n  - { route: GET /b, component: x }\n  # end\nb: 2\n",
+    );
+  });
+
+  it("adds an entry under a nested map, or makes the map", () => {
+    const source = "datastores:\n  db:\n    kind: relational\n    collections:\n      A: {} # a\n";
+    expect(insertEntry(source, ["datastores", "db", "collections"], "B", {})).toBe(`${source}      B: {}\n`);
+    expect(insertEntry("a: 1\n", ["externals"], "x", { detect: [{ host: "h" }] })).toBe(
+      "a: 1\n\nexternals:\n  x:\n    detect: [{ host: h }]\n",
+    );
+  });
+});
+
+describe("--add", () => {
+  it("adds the drift, keeps what is there, and adds nothing the second time", async () => {
+    const root = await scratch();
+    await cp(join(EXAMPLES, "shop"), root, { recursive: true });
+    const dir = join(root, "docs", "design");
+    const api = join(dir, "services", "api.yaml");
+    const comment = "# kept: the API\n";
+    const before = await readFile(api, "utf8");
+    await writeFile(api, comment + before);
+
+    const added = await addDrift(root, dir, await loaded(dir), { programs: false });
+    expect(added.items).toContain("endpoint:api/post-admin-reindex");
+    expect(added.items).toContain("external:fx-rates");
+    const after = await readFile(api, "utf8");
+    expect(after.startsWith(comment)).toBe(true);
+    for (const line of before.split("\n")) expect(after).toContain(line);
+    expect((await driftOf(root, dir)).drift).toEqual([]);
+
+    const second = await addDrift(root, dir, await loaded(dir), { programs: false });
+    expect(second.items).toEqual([]);
+    expect(await readFile(api, "utf8")).toBe(after);
+  });
+
+  it("makes a component for a route whose file is in none", async () => {
+    const root = await scratch();
+    await mkdir(join(root, "src", "a"), { recursive: true });
+    await writeFile(join(root, "package.json"), '{"name":"x","dependencies":{"fastify":"5.0.0"}}');
+    await writeFile(join(root, "src", "a", "x.ts"), 'app.get("/a", async () => 1);\n');
+    const dir = join(root, "docs", "design");
+    await initRepo(root, dir);
+    await mkdir(join(root, "src", "b"));
+    await writeFile(join(root, "src", "b", "y.ts"), 'app.get("/b", async () => 1);\n');
+    const added = await addDrift(root, dir, await loaded(dir), { programs: false });
+    expect(added.items).toEqual(["component:x/b", "endpoint:x/get-b"]);
+    expect((await driftOf(root, dir)).drift).toEqual([]);
+  });
+});
