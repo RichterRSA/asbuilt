@@ -257,6 +257,10 @@
           "engine": {
             "type": "string"
           },
+          "in": {
+            "type": "string",
+            "pattern": "^(service|external|datastore):[a-z][a-z0-9-]*$|^(component|endpoint):[a-z][a-z0-9-]*\\/[a-z][a-z0-9-]*$|^collection:[a-z][a-z0-9-]*\\/\\S(?:.*\\S)?$"
+          },
           "detect": {
             "type": "array",
             "items": {

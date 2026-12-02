@@ -131,8 +131,14 @@ export function diff(design: Design, scan: Scan): Diff {
     design.system.externals?.[id]?.detect === undefined &&
     !(design.system.connections ?? []).some((connection) => connection.to === `external:${id}`) &&
     ends.includes(`external:${id}`);
+  // An external is found, too, where a datastore that is part of it is.
+  const partsFound = (id: string): Evidence[] =>
+    Object.entries(design.system.datastores ?? {})
+      .filter(([, datastore]) => datastore.in === `external:${id}`)
+      .flatMap(([store]) => scan.datastores[store]?.evidence ?? []);
   for (const id of Object.keys(design.system.externals ?? {})) {
-    const hit = scan.externals[id];
+    const parts = partsFound(id);
+    const hit = scan.externals[id] ?? (parts.length > 0 ? { evidence: parts } : undefined);
     const state: State =
       hit !== undefined ? "both" : externalChecked(id) ? "planned" : callerOnly(id) ? "outside" : "unchecked";
     items.push(

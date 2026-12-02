@@ -192,6 +192,24 @@ connections:
     ]);
   });
 
+  it("takes a datastore in an external, and only an external that exists", async () => {
+    const system = (datastores: string) =>
+      SYSTEM.replace("  main: { kind: document, collections: { orders: {}, syncLog: {} } }", datastores);
+    const good = await load({
+      "system.yaml": system("  main: { kind: relational, in: external:sendgrid }"),
+      "services/api.yaml": API,
+    });
+    expect(problems(good)).toEqual([]);
+    const bad = await load({
+      "system.yaml": system("  main: { kind: relational, in: external:erp }\n  logs: { kind: blob, in: service:api }"),
+      "services/api.yaml": API,
+    });
+    expect(problems(bad)).toEqual([
+      { file: "system.yaml", line: 8, message: "Nothing is called external:erp." },
+      { file: "system.yaml", line: 9, message: "A datastore is in an external." },
+    ]);
+  });
+
   it("says to give an endpoint an id when its made id is taken", async () => {
     const loaded = await load({
       "system.yaml": SYSTEM,

@@ -26,6 +26,15 @@ export function checkDesign(design: Design): Problem[] {
   }
 
   const exists = resolver(design);
+  for (const [id, datastore] of Object.entries(system.datastores ?? {})) {
+    const owner = datastore.in;
+    if (owner === undefined) continue;
+    if (!owner.startsWith("external:")) {
+      problems.push({ file: SYSTEM, path: ["datastores", id, "in"], message: "A datastore is in an external." });
+    } else if (!exists(owner)) {
+      problems.push({ file: SYSTEM, path: ["datastores", id, "in"], message: `Nothing is called ${owner}.` });
+    }
+  }
   checkConnections(system.connections ?? [], SYSTEM, ["service", "external", "datastore"], exists, problems);
 
   for (const [serviceId, file] of Object.entries(design.services)) {

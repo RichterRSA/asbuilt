@@ -152,6 +152,7 @@ An external that only calls in (a cron outside the repo, a webhook sender) has n
 | --- | --- | --- |
 | `kind` | yes | `relational`, `document`, `key-value`, `blob`, `queue`, `search`, `other` |
 | `engine` | no | Free text: `postgres`, `mongodb`, `azure-blob`, `rabbitmq` |
+| `in` | no | `external:<id>`, when the datastore is part of an outside system rather than the system's own: the tables of the product an extension runs in. Where the datastore is found, so is that external |
 | `detect` | no | How to recognise access to it |
 | `collections` | no | Map of real name to `{ about? }`: its tables, collections, containers or topics. The name is the match key. Without it, the collections the scan finds are shown but not compared |
 

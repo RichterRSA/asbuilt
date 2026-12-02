@@ -92,6 +92,8 @@ const Collection = item({ about: About });
 const Datastore = item({
   kind: z.enum(DATASTORE_KINDS),
   engine: z.string().optional(),
+  /** The outside system the datastore is part of, when it isn't the system's own: another product's database. */
+  in: Ref.optional(),
   detect: Detect.optional(),
   collections: z.record(CollectionName, Collection).optional(),
   about: About,

@@ -76,3 +76,28 @@ describe("data without an op", () => {
     });
   });
 });
+
+describe("a datastore in an external", () => {
+  const d = design({
+    externals: { erp: { name: "The ERP the extension runs in" } },
+    datastores: {
+      tables: { kind: "relational", in: "external:erp", detect: [{ package: "pkg:generic/acme/erp" }] },
+    },
+  });
+
+  it("finds the external where it finds the datastore", () => {
+    const facts: Fact[] = [
+      {
+        fact: "data",
+        store: { package: "pkg:generic/acme/erp" },
+        collection: "Customer",
+        op: "read",
+        at: { file: "api/a.al", line: 2 },
+        by: "t",
+      },
+    ];
+    const covers = [{ kind: "data" as const, root: "", store: { package: "pkg:generic/acme/erp" } }];
+    const result = diff(d, buildScan(d, ["api/a.al"], facts, covers));
+    expect(states(result)).toMatchObject({ "datastore:tables": "both", "external:erp": "both" });
+  });
+});
