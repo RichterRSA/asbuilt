@@ -21,7 +21,10 @@
     {
       "includes": ["**/*.test.ts"],
       "linter": {
-        "rules": { "style": { "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 800 } } } }
+        "rules": {
+          "style": { "noExcessiveLinesPerFile": { "level": "error", "options": { "maxLines": 800 } } },
+          "suspicious": { "noTemplateCurlyInString": "off" }
+        }
       }
     },
     { "includes": ["**/*.config.ts"], "linter": { "rules": { "style": { "noDefaultExport": "off" } } } }

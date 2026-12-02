@@ -589,8 +589,7 @@
             "fact",
             "at",
             "store",
-            "collection",
-            "op"
+            "collection"
           ],
           "additionalProperties": {}
         },

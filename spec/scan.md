@@ -83,7 +83,10 @@ id from, get a provisional `~` id.
 ## The diff
 
 Comparing a design with a scan gives every item and connection one state: **both**, **planned** (design only),
-**drift** (code only) or **unchecked** (design only, where nothing looked). Misplaced routes and files claimed by two
+**drift** (code only), **unchecked** (design only, where nothing looked) or **outside** (design only, where nothing in
+the code could ever show it). A connection from an external is outside, and so is an external with no `detect` hints
+that is only ever a connection's `from`: a caller from outside the system, such as a webhook sender. The summary counts
+outside items only when there are some. Misplaced routes and files claimed by two
 services are reported as problems.
 
 What counts as looked at depends on the item. An endpoint, when its service's files were read for its kind of trigger.

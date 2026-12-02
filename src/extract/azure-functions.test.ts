@@ -120,7 +120,7 @@ describe("azure-functions: timers and triggers", () => {
     ].join("\n");
     expect(await lines(code)).toEqual([
       'schedule {"name":"nightly","cron":"0 30 2 * * *","once":false,"handler":"nightly"} @2',
-      'schedule {"name":"configured","cron":"%NIGHTLY_SCHEDULE%","once":false} @3',
+      'schedule {"name":"configured","cron":"${NIGHTLY_SCHEDULE}","once":false} @3',
       'schedule {"name":"dynamic","once":false} @4',
     ]);
   });
@@ -149,15 +149,19 @@ describe("azure-functions: timers and triggers", () => {
     ]);
   });
 
-  it("keeps binding expressions as written and skips names that aren't strings", async () => {
+  it("writes app settings as ${Name} and skips names that aren't strings", async () => {
     const code = [
       "app.serviceBusQueue('a', { queueName: '%QUEUE%', connection: 'BUS', handler: h });",
       "app.storageQueue('b', { queueName: names.orders, connection: 'X', handler: h });",
       "app.serviceBusQueue('c', { queueName: 'q', connection: settings.bus, handler: h });",
+      "app.storageQueue('d', { queueName: process.env.JOBS, handler: h });",
+      "app.storageQueue('e', { queueName: process.env['MAIL'], connection: process.env.STORAGE, handler: h });",
     ].join("\n");
     expect(await lines(code)).toEqual([
-      'subscribe {"topic":"%QUEUE%","source":"queue","store":{"env":"BUS"},"handler":"h"} @2',
+      'subscribe {"topic":"${QUEUE}","source":"queue","store":{"env":"BUS"},"handler":"h"} @2',
       'subscribe {"topic":"q","source":"queue","handler":"h"} @4',
+      'subscribe {"topic":"${JOBS}","source":"queue","store":{"env":"AzureWebJobsStorage"},"handler":"h"} @5',
+      'subscribe {"topic":"${MAIL}","source":"queue","handler":"h"} @6',
     ]);
   });
 });

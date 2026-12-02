@@ -44,16 +44,34 @@ export const HOST_STORAGE = "AzureWebJobsStorage";
 
 export type At = { file: string; line: number };
 
+/** The value of the app setting `name`, as a design writes it. */
+export function setting(name: string): string {
+  return `\${${name}}`;
+}
+
+/** A binding's text with each `%Name%` expression, the app setting it is read from, written as `${Name}`. */
+export function settingsIn(text: string): string {
+  return text.replace(/%([^%\s]+)%/g, (_, name: string) => setting(name));
+}
+
 function nameOf(names: readonly string[], get: Options): string | undefined {
   for (const key of names) {
     const value = get(key);
-    if (typeof value === "string" && value !== "") return value;
+    if (typeof value === "string" && value !== "") return settingsIn(value);
   }
   return undefined;
 }
 
+/** A timer's schedule: a cron, or `${Name}` for one read from an app setting. */
+export function cronOf(get: Options): string | undefined {
+  const cron = get("schedule");
+  return typeof cron === "string" ? settingsIn(cron) : undefined;
+}
+
 function storeOf(storage: boolean, get: Options): Store | undefined {
   const connection = get("connection");
+  // A connection read from the environment in code names no setting the host would read.
+  if (typeof connection === "string" && connection.startsWith("${")) return undefined;
   if (typeof connection === "string" && connection !== "") return { env: connection };
   // No connection, or an empty one, is the host's own storage; a connection the code doesn't state says nothing.
   return storage && (connection === undefined || connection === "") ? { env: HOST_STORAGE } : undefined;

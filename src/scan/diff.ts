@@ -6,10 +6,11 @@ import { detectKinds } from "./detect.ts";
 import { detects, type Evidence, type Scan, type ScanConnection, type ScanEndpoint, type Trigger } from "./scan.ts";
 
 /**
- * Every item's state: in both, planned (design only), drift (code only), or unchecked when no extractor looked for
- * that kind of item where it would be.
+ * Every item's state: in both, planned (design only), drift (code only), unchecked when no extractor looked for that
+ * kind of item where it would be, or outside when nothing in the code could ever show it: a caller from outside the
+ * system, and its connections in.
  */
-export type State = "both" | "planned" | "drift" | "unchecked";
+export type State = "both" | "planned" | "drift" | "unchecked" | "outside";
 
 export type DiffItem = { ref: string; state: State; detail?: string; evidence?: Evidence[]; endpoint?: FoundEndpoint };
 
@@ -124,9 +125,16 @@ export function diff(design: Design, scan: Scan): Diff {
   const looked = new Set(scan.covers.map((cover) => cover.kind));
   const externalChecked = (id: string) =>
     detectKinds(design.system.externals?.[id]?.detect).some((kind) => looked.has(kind));
+  // An external with no detect hints that only calls in leaves nothing in the code to find.
+  const ends = (design.system.connections ?? []).flatMap((connection) => [connection.from, connection.to]);
+  const callerOnly = (id: string) =>
+    design.system.externals?.[id]?.detect === undefined &&
+    !(design.system.connections ?? []).some((connection) => connection.to === `external:${id}`) &&
+    ends.includes(`external:${id}`);
   for (const id of Object.keys(design.system.externals ?? {})) {
     const hit = scan.externals[id];
-    const state: State = hit !== undefined ? "both" : externalChecked(id) ? "planned" : "unchecked";
+    const state: State =
+      hit !== undefined ? "both" : externalChecked(id) ? "planned" : callerOnly(id) ? "outside" : "unchecked";
     items.push(
       hit === undefined ? { ref: `external:${id}`, state } : { ref: `external:${id}`, state, evidence: hit.evidence },
     );
@@ -194,7 +202,14 @@ function compareConnections(
     const key = `${connection.from} ${connection.to}`;
     keys.add(key);
     const hit = index.get(key);
-    const state: State = hit !== undefined ? "both" : checked(connection) ? "planned" : "unchecked";
+    const state: State =
+      hit !== undefined
+        ? "both"
+        : connection.from.startsWith("external:")
+          ? "outside"
+          : checked(connection)
+            ? "planned"
+            : "unchecked";
     result.push(hit === undefined ? { ref: key, state } : { ref: key, state, evidence: hit.evidence });
   }
   for (const [key, hit] of index) {

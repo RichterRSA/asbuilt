@@ -47,7 +47,7 @@ const bodies = {
   package: { package: z.string() },
   http: { method: z.string().optional(), url: Url },
   env: { name: z.string() },
-  data: { store: Store, collection: z.string(), op: z.enum(["read", "write", "delete", "index"]) },
+  data: { store: Store, collection: z.string(), op: z.enum(["read", "write", "delete", "index"]).optional() },
   import: { to: z.string() },
 } as const;
 
@@ -94,7 +94,7 @@ export const OutputLine = z.union([Fact, CoverageLine]);
 export type Fact = z.infer<typeof Fact>;
 export type FactOf<K extends FactKind> = Extract<Fact, { fact: K }>;
 export type At = z.infer<typeof At>;
-export type DataOp = FactOf<"data">["op"];
+export type DataOp = NonNullable<FactOf<"data">["op"]>;
 
 /** Facts in a fixed order, whatever order the extractors found them in. */
 export function sortFacts(facts: Fact[]): Fact[] {

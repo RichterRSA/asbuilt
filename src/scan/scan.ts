@@ -108,13 +108,13 @@ export function buildScan(design: Design, files: readonly string[], facts: Fact[
     }
     const evidence: Evidence = { file: fact.at.file, line: fact.at.line, by: fact.by ?? "" };
     // A datastore's collection the code reads, writes or deletes from, and the connections to it.
-    const use = (store: string, name: string, op: DataOp) => {
+    const use = (store: string, name: string, op: DataOp | undefined) => {
       const datastore = scan.datastores[store] ?? { collections: {}, evidence: [] };
       scan.datastores[store] = datastore;
       datastore.evidence.push(evidence);
       const collection = datastore.collections[name] ?? { ops: [], evidence: [] };
       datastore.collections[name] = collection;
-      if (!collection.ops.includes(op)) collection.ops.push(op);
+      if (op !== undefined && !collection.ops.includes(op)) collection.ops.push(op);
       collection.evidence.push(evidence);
       connect(scan.connections, `service:${where.service}`, `datastore:${store}`, evidence);
       if (where.component !== undefined) {

@@ -62,7 +62,17 @@ const Repo = item({
   about: About,
 });
 
-export const SERVICE_KINDS = ["service", "function", "job", "worker", "web", "cli", "library", "other"] as const;
+export const SERVICE_KINDS = [
+  "service",
+  "function",
+  "job",
+  "worker",
+  "web",
+  "cli",
+  "library",
+  "extension",
+  "other",
+] as const;
 
 const Service = item({
   kind: z.enum(SERVICE_KINDS),
@@ -121,13 +131,13 @@ const Route = z
     "A wildcard is a whole path segment: * for one segment, ** for any number.",
   );
 
-/** A server action: its exported name, or `file#name` when two files export the same name. */
+/**
+ * An action: its name as the code gives it (an exported function, a page action), or `file#name` when two files have
+ * the same name. A name may hold spaces, but not `#` or space at either end.
+ */
 const Action = z
   .string()
-  .regex(
-    /^([^\s#]+#)?[A-Za-z_$][\w$]*$/,
-    "An action is a function name, or file#name: src/app/login/actions.ts#login.",
-  );
+  .regex(/^([^\s#]+#)?[^\s#](?:[^#]*[^\s#])?$/, "An action is a name, or file#name: src/app/login/actions.ts#login.");
 
 export const AUTH = ["none", "user", "service", "signature", "key", "other"] as const;
 /** What delivers the messages a topic endpoint handles (see spec/design.md). */

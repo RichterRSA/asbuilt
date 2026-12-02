@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Fact } from "../facts/fact.ts";
 import {
   authOf,
+  cronOf,
   designRoute,
   type Options,
   type OutputKind,
@@ -71,10 +72,8 @@ function bindingFact(type: string, binding: Record<string, unknown>, get: Option
   if (direction !== "in") return undefined;
   if (type === "httpTrigger") return http(binding, get, ctx);
   if (type === "timerTrigger") {
-    const cron = get("schedule");
-    return [
-      { fact: "schedule", name: ctx.name, ...(typeof cron === "string" ? { cron } : {}), once: false, at: ctx.at },
-    ];
+    const cron = cronOf(get);
+    return [{ fact: "schedule", name: ctx.name, ...(cron === undefined ? {} : { cron }), once: false, at: ctx.at }];
   }
   const kind = type === "serviceBusTrigger" ? serviceBus(get) : TRIGGERS[type];
   const fact = kind === undefined ? undefined : subscribeFact(kind, get, ctx.at);

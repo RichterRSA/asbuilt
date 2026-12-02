@@ -104,6 +104,7 @@ describe("loadDesign", () => {
       "services/api.yaml": `${API}  - { route: "ANY /api/admin/**", component: routes, auth: user, role: admin }
   - { action: deleteUser, component: routes, auth: user, role: admin }
   - { action: "src/app/login/actions.ts#login", component: routes, auth: none }
+  - { action: "Release Order", component: routes }
 `,
     });
     expect(problems(loaded)).toEqual([]);
@@ -112,6 +113,7 @@ describe("loadDesign", () => {
       "any-api-admin",
       "action-delete-user",
       "action-src-app-login-actions-ts-login",
+      "action-release-order",
     ]);
   });
 
@@ -119,7 +121,7 @@ describe("loadDesign", () => {
     const loaded = await load({
       "system.yaml": SYSTEM,
       "services/api.yaml": `${API}  - { route: "GET /api/admin*", component: routes }
-  - { action: "delete user", component: routes }
+  - { action: "actions.ts#", component: routes }
   - { route: GET /reports, component: routes, auth: key, role: admin }
 `,
     });
@@ -132,7 +134,7 @@ describe("loadDesign", () => {
       {
         file: "services/api.yaml",
         line: 6,
-        message: "An action is a function name, or file#name: src/app/login/actions.ts#login.",
+        message: "An action is a name, or file#name: src/app/login/actions.ts#login.",
       },
       { file: "services/api.yaml", line: 7, message: "A role needs auth: user or auth: service." },
     ]);

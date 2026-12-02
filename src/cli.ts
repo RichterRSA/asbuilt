@@ -235,6 +235,7 @@ const HEADINGS: [State, string][] = [
   ["drift", "In the code, not the design"],
   ["planned", "In the design, not the code"],
   ["unchecked", "Not checked: nothing looked for these"],
+  ["outside", "Outside: callers from outside, which the code can't show"],
   ["both", "In both"],
 ];
 
@@ -243,7 +244,9 @@ export function report(result: Diff, all: boolean): string {
   const lines: string[] = [];
   const everything = [...result.items, ...result.connections];
   const count = (state: State) => everything.filter((item) => item.state === state).length;
-  lines.push(HEADINGS.map(([state]) => `${state} ${count(state)}`).join(", "));
+  // `outside` is counted only when there are some, so a system without callers from outside reads as before.
+  const counted = HEADINGS.filter(([state]) => state !== "outside" || count(state) > 0);
+  lines.push(counted.map(([state]) => `${state} ${count(state)}`).join(", "));
   for (const [state, heading] of HEADINGS) {
     const items = everything.filter((item) => item.state === state);
     if (items.length === 0) continue;

@@ -2,11 +2,13 @@ import type { Fact } from "../facts/fact.ts";
 import {
   type At,
   authOf,
+  cronOf,
   designRoute,
   type Options,
   type OutputKind,
   publishFact,
   routePrefix,
+  setting,
   subscribeFact,
   type TriggerKind,
 } from "./azure-functions-common.ts";
@@ -188,9 +190,19 @@ function optionsOf(scope: Scope, object: Node | undefined): Opts {
   const get = (key: string) => {
     const value = values.get(key);
     if (value === undefined) return spread ? null : undefined;
-    return text(scope, value) ?? null;
+    const env = envName(resolve(scope, value));
+    return text(scope, value) ?? (env === undefined ? null : setting(env));
   };
   return Object.assign(get, { value: (key: string) => values.get(key) });
+}
+
+/** The environment variable a value reads: `process.env.X` or `process.env["X"]`. */
+function envName(node: Node | undefined): string | undefined {
+  if (node?.type !== "MemberExpression") return undefined;
+  const object = child(node, "object");
+  if (object?.type !== "MemberExpression" || memberName(object) !== "env") return undefined;
+  if (nameOf(child(object, "object")) !== "process") return undefined;
+  return memberName(node) ?? (node.computed === true ? stringOf(child(node, "property")) : undefined);
 }
 
 function registrations(parsed: Parsed, prefix: string | undefined): Fact[] {
@@ -218,11 +230,11 @@ function registrations(parsed: Parsed, prefix: string | undefined): Fact[] {
     if (kind === "http" || shortcut !== undefined) {
       facts.push(...httpFacts(scope, name, shortcut, get, prefix, handler, found));
     } else if (kind === "timer") {
-      const cron = get("schedule");
+      const cron = cronOf(get);
       facts.push({
         fact: "schedule",
         name,
-        ...(typeof cron === "string" ? { cron } : {}),
+        ...(cron === undefined ? {} : { cron }),
         once: false,
         ...(handler === undefined ? {} : { handler }),
         at: found,
@@ -275,7 +287,8 @@ function httpFacts(
 ): Fact[] {
   const written = get("route");
   const route = written === undefined ? name : written;
-  if (prefix === undefined || route === null || route === "") return [];
+  // A route read from the environment in code isn't a path the extractor can write.
+  if (prefix === undefined || route === null || route === "" || route.startsWith("${")) return [];
   const methods = shortcut === undefined ? methodsOf(scope, get) : [shortcut];
   if (methods === undefined) return [];
   const level = get("authLevel");

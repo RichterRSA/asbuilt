@@ -116,6 +116,19 @@ export function stringOf(node: Node | undefined): string | undefined {
   return text.includes("\\") && !/[rR]/.test(start.text()) ? undefined : text;
 }
 
+/** The environment variable a value reads: `os.environ["X"]`, `os.environ.get("X")` or `os.getenv("X")`, with any default. */
+export function envNameOf(parsed: Parsed, node: Node | undefined): string | undefined {
+  if (node?.kind() === "subscript") {
+    if (dotted(parsed, fieldOf(node, "value")) !== "os.environ") return undefined;
+    return stringOf(fieldOf(node, "subscript"));
+  }
+  if (node?.kind() !== "call") return undefined;
+  const callee = dotted(parsed, fieldOf(node, "function"));
+  if (callee !== "os.environ.get" && callee !== "os.getenv") return undefined;
+  const args = argumentsOf(node);
+  return stringOf(args.positional[0] ?? args.keyword.get("key"));
+}
+
 /** A call's argument nodes: `positional` in order, `keyword` by name, and whether `*args` or `**kwargs` hide others. */
 export type Arguments = { positional: Node[]; keyword: Map<string, Node>; spread: boolean };
 

@@ -55,7 +55,7 @@
           },
           "action": {
             "type": "string",
-            "pattern": "^([^\\s#]+#)?[A-Za-z_$][\\w$]*$"
+            "pattern": "^([^\\s#]+#)?[^\\s#](?:[^#]*[^\\s#])?$"
           },
           "cron": {
             "type": "string"

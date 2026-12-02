@@ -178,8 +178,8 @@ def dynamic(t):
 `;
     expect(await lines(code)).toEqual([
       'schedule {"name":"tick","cron":"0 */5 * * * *","once":false,"handler":"tick"} @4',
-      'schedule {"name":"nightly","cron":"%NIGHTLY%","once":false,"handler":"night"} @9',
-      'schedule {"name":"dynamic","once":false,"handler":"dynamic"} @13',
+      'schedule {"name":"nightly","cron":"${NIGHTLY}","once":false,"handler":"night"} @9',
+      'schedule {"name":"dynamic","cron":"${S}","once":false,"handler":"dynamic"} @13',
     ]);
   });
 
@@ -319,9 +319,38 @@ describe("python-azure-functions: v1 and apps", () => {
   });
 });
 
+describe("app settings", () => {
+  it("writes a name read from the environment as ${Name}, but not a route or a connection", async () => {
+    const code = `${APP}import os
+from os import environ, getenv
+
+@app.queue_trigger(arg_name="m", queue_name=os.environ.get("JOBS_QUEUE", "jobs"))
+def a(m):
+    pass
+
+@app.service_bus_topic_trigger(arg_name="m", topic_name=environ["EVENTS"], subscription_name="s", connection="BUS")
+def b(m):
+    pass
+
+@app.queue_trigger(arg_name="m", queue_name=getenv("MAIL"), connection=os.environ["STORAGE"])
+def c(m):
+    pass
+
+@app.route(route=os.environ.get("R"))
+def d(req):
+    pass
+`;
+    expect(await lines(code)).toEqual([
+      'subscribe {"topic":"${JOBS_QUEUE}","source":"queue","store":{"env":"AzureWebJobsStorage"},"handler":"a"} @6',
+      'subscribe {"topic":"${EVENTS}","source":"pubsub","store":{"env":"BUS"},"handler":"b"} @10',
+      'subscribe {"topic":"${MAIL}","source":"queue","handler":"c"} @14',
+    ]);
+  });
+});
+
 describe("what it can't read", () => {
   it("says so, at the decorator, instead of reporting nothing in silence", async () => {
-    const code = `${APP}@app.queue_trigger(arg_name="m", queue_name=os.environ.get("Q", "jobs"))
+    const code = `${APP}@app.queue_trigger(arg_name="m", queue_name=names.jobs)
 def work(m):
     pass
 `;

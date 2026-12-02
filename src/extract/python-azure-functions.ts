@@ -3,12 +3,14 @@ import type { Fact } from "../facts/fact.ts";
 import {
   type At,
   authOf,
+  cronOf,
   designRoute,
   type Option,
   type Options,
   type OutputKind,
   publishFact,
   routePrefix,
+  setting,
   subscribeFact,
   type TriggerKind,
 } from "./azure-functions-common.ts";
@@ -18,6 +20,7 @@ import {
   type Arguments,
   argumentsOf,
   dotted,
+  envNameOf,
   fieldOf,
   isForeign,
   lineOf,
@@ -185,14 +188,16 @@ function levelOf(parsed: Parsed, consts: Map<string, Node>, node: Node | undefin
 /** A decorator's arguments by the library's parameter names, with what each states as text. */
 type Decorator = { name: string; at: At; options: Options; node: (key: string) => Node | undefined; args: Arguments };
 
-function decoratorOf(consts: Map<string, Node>, call: Node, name: string, at: At): Decorator {
+function decoratorOf(parsed: Parsed, consts: Map<string, Node>, call: Node, name: string, at: At): Decorator {
   const args = argumentsOf(call);
   const params = PARAMS[name] ?? [];
   const node = (key: string): Node | undefined => args.keyword.get(key) ?? args.positional[params.indexOf(key)];
   const options: Options = (key): Option => {
     const given = node(KEYS[key] ?? key);
     if (given === undefined) return args.spread ? null : undefined;
-    return stringOf(resolve(consts, given)) ?? null;
+    const value = resolve(consts, given);
+    const env = envNameOf(parsed, value);
+    return stringOf(value) ?? (env === undefined ? null : setting(env));
   };
   return { name, at, options, node: (key) => node(key), args };
 }
@@ -220,7 +225,7 @@ function* registrations(sources: readonly Parsed[], prefix: string | undefined, 
         const name = fieldOf(callee ?? decorator, "attribute")?.text();
         if (call === undefined || receiver === undefined || name === undefined) continue;
         level = receiver.kind === "app" ? receiver.level : appLevel;
-        decorators.push(decoratorOf(consts, call, name, { file: parsed.file, line: lineOf(decorator) }));
+        decorators.push(decoratorOf(parsed, consts, call, name, { file: parsed.file, line: lineOf(decorator) }));
       }
       yield* functionFacts(parsed, consts, decorators, level, prefix, handler, warnings);
     }
@@ -250,11 +255,11 @@ function functionFacts(
     if (one.name === "route") {
       facts.push(...httpFacts(parsed, consts, one, name, level, prefix, handler));
     } else if (one.name === "timer_trigger" && name !== undefined) {
-      const cron = one.options("schedule");
+      const cron = cronOf(one.options);
       facts.push({
         fact: "schedule",
         name,
-        ...(typeof cron === "string" ? { cron } : {}),
+        ...(cron === undefined ? {} : { cron }),
         once: false,
         ...handled,
         at: one.at,
@@ -289,7 +294,9 @@ function httpFacts(
 ): Fact[] {
   const written = one.options("route");
   const route = written === undefined ? name : written;
-  if (prefix === undefined || route === undefined || route === null || route === "") return [];
+  // A route read from the environment in code isn't a path the extractor can write.
+  if (prefix === undefined || route === undefined || route === null || route === "" || route.startsWith("${"))
+    return [];
   const methods = methodsOf(parsed, consts, one);
   if (methods === undefined) return [];
   const given = one.node("auth_level");

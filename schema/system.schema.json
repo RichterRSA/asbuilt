@@ -68,6 +68,7 @@
               "web",
               "cli",
               "library",
+              "extension",
               "other"
             ]
           },

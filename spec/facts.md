@@ -70,7 +70,7 @@ Every fact has:
 | `package` | `package` (a purl) | Use of a package that matters: an SDK, a driver. Not every import |
 | `http` | `method?`, `url` | An outbound HTTP call. `url` is `{ literal }` or `{ env, path? }` when built from an environment variable |
 | `env` | `name` | A read of an environment variable |
-| `data` | `store`, `collection`, `op` | Access to a collection or table. `store` is `{ package }` or `{ env }`, whatever identifies the client; `op` is `read`, `write`, `delete` or `index` |
+| `data` | `store`, `collection`, `op?` | Access to a collection or table. `store` is `{ package }` or `{ env }`, whatever identifies the client; `op` is `read`, `write`, `delete` or `index`, left out when the code doesn't show which |
 | `import` | `to` | This file imports `to`, another file in the repo |
 
 A `source` is one of:
@@ -97,6 +97,14 @@ Examples, one per line on the wire:
 {"fact":"http","method":"POST","url":{"env":"PAYMENTS_BASE_URL","path":"/charges"},"at":{"file":"api/src/clients/payments.ts","line":8},"by":"fetch"}
 {"fact":"data","store":{"package":"pkg:npm/mongodb"},"collection":"orders","op":"write","at":{"file":"api/src/db/orders.ts","line":21},"by":"mongodb"}
 ```
+
+## App settings
+
+A name the code reads from configuration, rather than states, is written `${NAME}`: the value of the setting or
+environment variable `NAME`. A queue trigger whose name is `%ORDERS_QUEUE%` (an Azure binding expression), or
+`os.environ["ORDERS_QUEUE"]`, is `{"fact":"subscribe","topic":"${ORDERS_QUEUE}",…}` either way, and a design matches it
+by writing the same. An extractor writes a setting so only where the value is a name or a schedule; a path, URL or
+connection read from configuration is left out as before, since the setting's name can't stand for those.
 
 ## Extractors are deterministic
 
@@ -145,7 +153,7 @@ routes registered on an instance passed in as a parameter count. `:id` is `{id}`
   (`{id?}`) and a default (`{id=7}`) are dropped, and a catch-all `{*rest}` is `{...rest}`. `auth` is `none` for
   `anonymous` and `key` for `function` and `admin`. `handler` is the name of the function given, when it is a name.
 - `app.timer(name, { schedule })` is a `schedule` named for the function, with the NCRONTAB expression as written
-  as `cron`, and `once: false`. A `%AppSetting%` expression stays as written.
+  as `cron`, and `once: false`.
 - `app.storageQueue` and `serviceBusQueue` (`queue`), `serviceBusTopic` (`pubsub`), `eventHub` (`stream`), `storageBlob`
   (`storage`) and `cosmosDB` (`database`) are each a `subscribe`. The `topic` is the `queueName`, `topicName`,
   `eventHubName`, `path` (as written, `uploads/{name}`) or `containerName`. The `store` is `{ env }` of the `connection`
@@ -153,6 +161,8 @@ routes registered on an instance passed in as a parameter count. `:id` is `{id}`
 - `output.storageQueue`, `serviceBusQueue`, `serviceBusTopic` and `eventHub` are each a `publish`, with `topic` and
   `store` as above, when the function lists them in `extraOutputs` or `return`, written there or held by a
   module-level `const` of the same file. An output no function lists gives nothing.
+- A `%Name%` binding expression, in a name or a schedule, is written `${Name}` (see [App settings](#app-settings)), as is
+  a name read as `process.env.X` or `process.env["X"]`. A route or connection read from the environment says nothing.
 
 *Node.js v3*, from each `function.json` (the function is named for its folder): its `httpTrigger`, `timerTrigger`,
 `queueTrigger`, `serviceBusTrigger` (a queue, or a topic when it has `topicName`), `eventHubTrigger`, `blobTrigger`
@@ -201,9 +211,11 @@ Arguments are read by name or by position, in the library's order.
 `function`, every method), with the function named for its folder.
 
 A value is what the code states: a string literal (not an f-string, bytes, or one with escapes), a module-level name
-assigned once to one, or an `AuthLevel` or `HttpMethod` member. Anything else, `os.environ.get("X", "default")` and
-its default included, leaves that fact (or, for `schedule`, `auth_level` and `connection`, that field) out; so does an
-argument list with `*args` or `**kwargs` for the fields it might hold. `%Setting%` expressions stay as written. Other
+assigned once to one, or an `AuthLevel` or `HttpMethod` member. A name or schedule read with `os.environ["X"]`,
+`os.environ.get("X")` or `os.getenv("X")` (a default is ignored), and a `%X%` expression, is `${X}` (see
+[App settings](#app-settings)); a route or connection read so says nothing. Anything else leaves that fact (or, for
+`schedule`, `auth_level` and `connection`, that field) out; so does an argument list with `*args` or `**kwargs` for
+the fields it might hold. Other
 decorators (`event_grid_trigger`, `cosmos_db_trigger_v3`, other outputs, input bindings) give nothing. A route,
 timer, trigger or output it leaves out for want of a stated value gets a warning at its decorator, since a designed
 endpoint for it then shows as planned. It covers `route`, `schedule`, `subscribe` and `publish` in each app's folder.

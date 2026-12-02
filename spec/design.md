@@ -125,13 +125,14 @@ connections:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
-| `kind` | yes | `service`, `function`, `job`, `worker`, `web`, `cli`, `library`, `other` |
+| `kind` | yes | `service`, `function`, `job`, `worker`, `web`, `cli`, `library`, `extension`, `other` |
 | `paths` | yes | Globs, relative to the repo root, of the files that make it up |
 | `repo` | no | Repo id; defaults to the primary repo |
 | `name` | no | Display name; defaults to the id |
 | `detect` | no | How to recognise calls *to* this service from other code (see Detect) |
 
-Code shared between services is a service of kind `library`. A file belongs to one service: overlapping `paths` are an
+Code that runs inside another product (a Business Central extension, an editor extension, a CMS plugin) is a
+service of kind `extension`. Code shared between services is a service of kind `library`. A file belongs to one service: overlapping `paths` are an
 error once the scan sees a file matched by two.
 
 **`ignore`**: globs of files that belong to no service, even where a service's `paths` match them: tests, fixtures,
@@ -217,7 +218,7 @@ service's `paths`. A file belongs to the first component, in file order, whose g
 | `route` | An HTTP method (or `ANY`) and path | `POST /orders/{id}/refund` |
 | `schedule` | A scheduled handler, by the name the framework registers it under, or the handler's name when it has none | `sendDailyDigest` |
 | `topic` | A subscription to a queue, topic or event, by its name. With `source`, only a subscription with that source, or none stated, matches (see [facts.md](facts.md#facts)): `queue`, `pubsub`, `stream`, `storage`, `database`, `event`, `other` | `order-placed` |
-| `action` | A function the client calls directly, such as a Next.js server action, by its exported name. When two files export the same name, `file#name` | `deleteUser` |
+| `action` | Something a client calls directly, by the name the code gives it: a Next.js server action's exported name, a page action's caption. A name may hold spaces, but not `#`. When two files have the same name, `file#name` | `deleteUser` |
 
 Path parameters are written `{name}`; the scan treats `:id`, `{id}`, `[id]` and `<id>` alike, and compares paths
 without regard to the parameter names.
@@ -234,6 +235,12 @@ route the design forgot. A pattern that covers nothing in the code is planned, l
 credentials), `signature` (a signed request, as webhooks are), `key` (a shared secret) or `other`. `role` narrows `user`
 or `service` to a role: `{ auth: user, role: admin }`. Where an extractor reads a route's auth and it differs from the
 design's, the diff reports a problem; `role` isn't compared.
+
+**App settings.** A name the code reads from configuration rather than stating, as a queue named by an app setting, is
+written `${NAME}`: the value of the setting `NAME`. The real name is in the deployment's settings, which the scan
+doesn't read, so the design names the setting, as the code does: `{ topic: "${ORDERS_QUEUE}", component: jobs }`.
+Extractors write a setting the same way, whatever its form in the code (see [facts.md](facts.md#app-settings)). It
+works wherever a name is matched: a topic, a schedule's name, a collection.
 
 **Queues.** A `queue` datastore lists its queues and topics as `collections`. Code that publishes to one, or
 subscribes to it, reaches it as code that writes or reads a table does, so the connections to it are compared too.
@@ -258,6 +265,7 @@ There is no status field. Every state comes from comparing the design with a sca
 | planned | In the design, not found in the code |
 | drift | Found in the code, not in the design |
 | unchecked | In the design, but nothing scanned for its kind where it would be (no extractor for that framework or client yet) |
+| outside | In the design, and nothing in the code could show it: a caller from outside the system and its connections in |
 
 A **proposal** is a change to the design that is not merged: a branch or a pull request. Approving a design change is
 merging it; from then on its new items show as planned until the code catches up.

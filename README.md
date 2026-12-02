@@ -11,7 +11,8 @@ asbuilt keeps an architecture design and the code it describes in step.
 - **The scan** reads the code and finds the same things: routes, scheduled jobs, SDKs and drivers in use, outbound HTTP
   calls, database collections. It is deterministic: no network, no models.
 - **The diff** compares them. Every item is in **both**, **planned** (designed, not built) or **drift** (built, not
-  designed), or **unchecked** when nothing could look for it yet. Run it in CI and the design can't quietly go stale.
+  designed), **unchecked** when nothing could look for it yet, or **outside** for callers from outside the system,
+  which no code can show. Run it in CI and the design can't quietly go stale.
 
 The name is from building: the *as-built drawings* record what was actually built, next to the design.
 
