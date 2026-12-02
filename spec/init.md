@@ -42,12 +42,15 @@ Service Bus and Event Hubs, and for a client only seen through topics sent and t
 own and the base application's, are `in: external:business-central`, an external `init` adds.
 
 **Externals.** For each literal-URL host the code calls (id: the main label of its registrable domain, so
-`api.stripe.com` is `stripe`; `detect: [{ host }]`); each environment variable or setting a URL is built from (id from
+`api.stripe.com` is `stripe`, and on a cloud platform's domain the label before it, so
+`vision.cognitiveservices.azure.com` is `cognitiveservices`; `detect: [{ host }]`); each environment variable or setting a URL is built from (id from
 its name without `_BASE_URL`, `_API_URL`, `_URL`, `_ENDPOINT`, `_HOST`, or for `Table.Field` the field; `detect: [{ env }]`);
 each package on the SDK list (`src/init/sdks.ts`, by package URL or prefix: payments, mail and SMS, AI, auth,
 monitoring, search, and AWS, Azure and Google cloud services; datastore clients are not on it); and each AL app
 dependency. Ids that collide are told apart in this order: SDKs first, then dependencies, hosts, environment
-variables; a later one that finds its id taken uses its full host slug, then `-2`, `-3`.
+variables; a later one that finds its id taken uses its full host slug, then `-2`, `-3`. An environment variable whose
+id would be one of the system's own services (`API_BASE_URL` for `api`) is that service's instead: the service gets
+`detect: [{ env }]`, and the connection to it is `via: http`.
 
 **Connections.** In `system.yaml`, from each service to each datastore and external the code reaches, with `via`:
 `driver` (datastore), `queue` (queue datastore), `sdk` (package external), `http` (host or environment external), `other`

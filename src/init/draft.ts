@@ -100,8 +100,15 @@ export function draftDesign(input: DraftInput): Drafted {
     design.services[id] = file;
   }
 
-  const outside = draftOutside(placed.map((p) => p.fact));
+  const outside = draftOutside(
+    placed.map((p) => p.fact),
+    Object.keys(system.services),
+  );
   skipped.push(...outside.skipped);
+  for (const [id, detect] of Object.entries(outside.services)) {
+    const service = system.services[id];
+    if (service !== undefined) service.detect = detect;
+  }
   if (outside.externals !== undefined) system.externals = outside.externals;
   if (outside.datastores !== undefined) system.datastores = outside.datastores;
 
@@ -163,7 +170,10 @@ function resolves(design: Design, ref: string): boolean {
 
 function viaOf(design: Design, to: string): Connection["via"] {
   const [kind = "", id = ""] = to.split(":");
-  if (kind === "service") return "import";
+  if (kind === "service") {
+    const detect = design.system.services[id]?.detect;
+    return detect === undefined ? "import" : viaOfExternal(detect);
+  }
   if (kind === "datastore") return design.system.datastores?.[id]?.kind === "queue" ? "queue" : "driver";
   return viaOfExternal(design.system.externals?.[id]?.detect);
 }

@@ -28,7 +28,8 @@ A **scan** is what the code does, in the same shape as the design. The core buil
      is `queue`, `pubsub`, `stream` or not stated); else, when the fact names a `store`, a provisional datastore for
      it. A topic nothing lists, from no `store`, reaches nothing;
    - otherwise, for `data`, a provisional datastore (`~pkg:npm/mongodb`, `~env:LEDGER_URL`), and for an `http` fact
-     with a host, a provisional external (`~host:api.example.com`), both shown as drift. A package or an environment
+     with a host, a provisional external (`~host:api.example.com`), both shown as drift. A host of one label
+(`http://sp/…`), `localhost` or a loopback address names nothing outside. A package or an environment
      variable that nothing names is left out: most of them are libraries and settings, not connections.
 4. **Connections.** Each resolved fact gives a connection from the fact's service, and from its component, to its
    target; an `env` fact only from the service, since a variable is read where the configuration is, not where it is

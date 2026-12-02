@@ -17,7 +17,13 @@ type Source = (typeof SOURCES)[number];
 type Externals = NonNullable<SystemFile["externals"]>;
 type Datastores = NonNullable<SystemFile["datastores"]>;
 
-export type Outside = { externals?: Externals; datastores?: Datastores; skipped: string[] };
+/** `services`: detect hints for services of the system that the code reaches by a URL from an environment variable. */
+export type Outside = {
+  externals?: Externals;
+  datastores?: Datastores;
+  services: Record<string, Detect>;
+  skipped: string[];
+};
 
 /** The platform an AL app runs in, whose tenant database holds its tables. */
 const BUSINESS_CENTRAL = "business-central";
@@ -29,9 +35,10 @@ const COLLECTION = /^\S(?:.*\S)?$/;
  * - a datastore for each client the `data`, `publish` and `subscribe` facts name, with the collections they use;
  * - an external for each host the code calls, each environment variable it builds a URL from, each package that is
  *   the SDK of a known service (see `sdkExternal`), and each AL app it depends on.
- * An AL app's tables, and the base application's, are in Business Central.
+ * An AL app's tables, and the base application's, are in Business Central. A URL from an environment variable named
+ * for one of the system's own services (`API_BASE_URL` for `api`) reaches that service, not an external.
  */
-export function draftOutside(facts: readonly Fact[]): Outside {
+export function draftOutside(facts: readonly Fact[], serviceIds: readonly string[] = []): Outside {
   const skipped: string[] = [];
 
   // Datastores, keyed by their client: `package:<purl>` or `env:<name>`.
@@ -111,9 +118,14 @@ export function draftOutside(facts: readonly Fact[]): Outside {
     const id = claimed.has(wanted) ? unique(idOf(host, "host"), claimed) : unique(wanted, claimed);
     externals[id] = { detect: [{ host }] };
   }
-  for (const env of [...envs].sort()) externals[unique(externalIdFromEnv(env), claimed)] = { detect: [{ env }] };
+  const services: Record<string, Detect> = {};
+  for (const env of [...envs].sort()) {
+    const wanted = externalIdFromEnv(env);
+    if (serviceIds.includes(wanted)) services[wanted] = [...(services[wanted] ?? []), { env }];
+    else externals[unique(wanted, claimed)] = { detect: [{ env }] };
+  }
 
-  const result: Outside = { skipped };
+  const result: Outside = { services, skipped };
   if (Object.keys(externals).length > 0) result.externals = sorted(externals);
   if (Object.keys(datastores).length > 0) result.datastores = sorted(datastores);
   return result;

@@ -3,6 +3,7 @@ import { report } from "../cli.ts";
 import type { Design } from "../design/check.ts";
 import { ServiceFile, SystemFile } from "../design/schema.ts";
 import type { Fact } from "../facts/fact.ts";
+import { hostOf } from "./detect.ts";
 import { type Diff, diff } from "./diff.ts";
 import { buildScan } from "./scan.ts";
 
@@ -99,5 +100,13 @@ describe("a datastore in an external", () => {
     const covers = [{ kind: "data" as const, root: "", store: { package: "pkg:generic/acme/erp" } }];
     const result = diff(d, buildScan(d, ["api/a.al"], facts, covers));
     expect(states(result)).toMatchObject({ "datastore:tables": "both", "external:erp": "both" });
+  });
+});
+
+describe("hosts", () => {
+  it("leaves out a name of one label, as a placeholder or a local machine", () => {
+    expect(hostOf("http://sp/sites/x")).toBeUndefined();
+    expect(hostOf("https://localhost:3000/x")).toBeUndefined();
+    expect(hostOf("https://api.stripe.com/v1")).toBe("api.stripe.com");
   });
 });

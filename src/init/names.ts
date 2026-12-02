@@ -87,12 +87,30 @@ export function externalIdFromPackage(purl: string): string {
 
 const SECOND_LEVEL = new Set(["co", "com", "org", "net", "gov", "ac", "edu", "or", "ne"]);
 
-/** An external's id from a host: the main label of its registrable domain, so `api.stripe.com` is `stripe`. */
+/** Cloud platforms whose hosts name the service in the label before theirs: `cognitiveservices.azure.com`. */
+const PLATFORMS = new Set([
+  "azure",
+  "microsoft",
+  "amazonaws",
+  "googleapis",
+  "cloudfunctions",
+  "appspot",
+  "azurewebsites",
+  "herokuapp",
+  "vercel",
+  "netlify",
+]);
+
+/**
+ * An external's id from a host: the main label of its registrable domain, so `api.stripe.com` is `stripe`; on a cloud
+ * platform's domain, the label before it, so `vision.cognitiveservices.azure.com` is `cognitiveservices`.
+ */
 export function externalIdFromHost(host: string): string {
   const labels = host.toLowerCase().split(".");
   if (labels.length < 2 || labels.every((label) => /^\d+$/.test(label))) return idOf(host, "host");
   const registrable = labels.slice(0, -1);
   if (registrable.length > 1 && SECOND_LEVEL.has(registrable.at(-1) ?? "")) registrable.pop();
+  if (registrable.length > 1 && PLATFORMS.has(registrable.at(-1) ?? "")) registrable.pop();
   return idOf(registrable.at(-1) ?? host, "host");
 }
 

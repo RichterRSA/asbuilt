@@ -15,7 +15,8 @@ export function hostOf(literal: string): string | undefined {
   } catch {
     return undefined;
   }
-  if (host === "" || host === "localhost" || host.endsWith(".localhost")) return undefined;
+  // A name of one label (`http://sp/…`) is a placeholder or a machine on the local network, not a system to name.
+  if (host === "" || !host.includes(".") || host.endsWith(".localhost")) return undefined;
   if (/^127\.|^0\.0\.0\.0$|^\[?::1\]?$/.test(host)) return undefined;
   return host;
 }

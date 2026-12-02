@@ -4,12 +4,14 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { main } from "../cli.ts";
 import { loadDesign } from "../design/load.ts";
+import type { Fact } from "../facts/fact.ts";
 import { diff } from "../scan/diff.ts";
 import { scanRepo } from "../scan/run.ts";
 import { addDrift } from "./add.ts";
 import { appendItem, insertEntry } from "./edit.ts";
 import { storeKindFromPackage, viaOfExternal } from "./guess.ts";
 import { externalIdFromEnv, externalIdFromHost, serviceId, storeIdFromEnv, storeIdFromPackage } from "./names.ts";
+import { draftOutside } from "./outside.ts";
 import { initRepo } from "./run.ts";
 import { sdkExternal } from "./sdks.ts";
 
@@ -95,6 +97,8 @@ describe("names", () => {
     expect(storeIdFromPackage("pkg:generic/acme/parcels")).toBe("parcels-tables");
     expect(externalIdFromHost("api.stripe.com")).toBe("stripe");
     expect(externalIdFromHost("service.example.co.uk")).toBe("example");
+    expect(externalIdFromHost("vision.cognitiveservices.azure.com")).toBe("cognitiveservices");
+    expect(externalIdFromHost("graph.microsoft.com")).toBe("graph");
     expect(serviceId("apps/web-app/", "root")).toBe("web-app");
     expect(serviceId("", "My App")).toBe("my-app");
   });
@@ -130,6 +134,19 @@ describe("the SDK list", () => {
     expect(sdkExternal("pkg:npm/@google-cloud/storage")).toBeUndefined();
     expect(sdkExternal("pkg:npm/fastify")).toBeUndefined();
     expect(sdkExternal("pkg:npm/stripe-mock-helper")).toBeUndefined();
+  });
+});
+
+describe("a URL from an environment variable named for a service", () => {
+  it("points that service at it, not a new external", () => {
+    const at = { file: "web/app/page.ts", line: 3 };
+    const facts: Fact[] = [
+      { fact: "http", method: "GET", url: { env: "API_BASE_URL", path: "/orders" }, at, by: "t" },
+      { fact: "http", method: "GET", url: { env: "MAPS_URL" }, at, by: "t" },
+    ];
+    const outside = draftOutside(facts, ["api", "web"]);
+    expect(outside.services).toEqual({ api: [{ env: "API_BASE_URL" }] });
+    expect(outside.externals).toEqual({ maps: { detect: [{ env: "MAPS_URL" }] } });
   });
 });
 
