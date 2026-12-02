@@ -24,9 +24,9 @@ A **scan** is what the code does, in the same shape as the design. The core buil
      or the environment variable it is built from, `env` by its name;
    - for `data`, the datastore that matches `store`, then the collection whose name matches;
    - for `publish` (a write) and `subscribe` (a read), the collection named by the topic: in the datastore that
-     matches `store` when the fact names one, else in each `queue` datastore that lists the topic. A `subscribe`
-     whose `source` isn't `queue`, `pubsub` or `stream` reaches a datastore only through its `store`. A topic
-     nothing lists reaches nothing;
+     matches `store`; else in each `queue` datastore that lists the topic (for a `subscribe`, only when its `source`
+     is `queue`, `pubsub`, `stream` or not stated); else, when the fact names a `store`, a provisional datastore for
+     it. A topic nothing lists, from no `store`, reaches nothing;
    - otherwise, for `data`, a provisional datastore (`~pkg:npm/mongodb`, `~env:LEDGER_URL`), and for an `http` fact
      with a host, a provisional external (`~host:api.example.com`), both shown as drift. A package or an environment
      variable that nothing names is left out: most of them are libraries and settings, not connections.

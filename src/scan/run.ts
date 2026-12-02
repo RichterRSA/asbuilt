@@ -2,6 +2,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import type { Design } from "../design/check.ts";
 import { type Located, loadDesign } from "../design/load.ts";
+import { azureFunctions } from "../extract/azure-functions.ts";
 import type { Coverage, Extractor } from "../extract/extractor.ts";
 import { fastify } from "../extract/fastify.ts";
 import { imports } from "../extract/imports.ts";
@@ -17,7 +18,7 @@ import { type Diff, diff } from "./diff.ts";
 import { buildScan, type Scan } from "./scan.ts";
 
 /** The extractors that ship with asbuilt. Each reports nothing for code it doesn't recognise. */
-export const BUILT_INS: readonly Extractor[] = [nextjs, prisma, fastify, kysely, imports, outbound];
+export const BUILT_INS: readonly Extractor[] = [nextjs, prisma, fastify, azureFunctions, kysely, imports, outbound];
 
 export type Extraction = { files: string[]; facts: Fact[]; covers: Coverage[]; warnings: string[]; commit?: string };
 

@@ -1,0 +1,6 @@
+{
+  "name": "functions",
+  "private": true,
+  "main": "dist/src/functions/*.js",
+  "dependencies": { "@azure/functions": "4.7.0" }
+}

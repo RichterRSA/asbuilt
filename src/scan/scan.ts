@@ -173,16 +173,22 @@ function connector() {
 }
 
 /**
- * The datastores a message is sent to or taken from: the one its client belongs to, when the fact names the client;
- * otherwise each queue datastore that lists the topic among its collections, for a source that is a queue of some
- * kind. A topic nothing names reaches nothing, as a package nothing names does.
+ * The datastores a message is sent to or taken from: the one the design says its client belongs to; otherwise each
+ * queue datastore that lists the topic among its collections, for a source that is a queue of some kind; otherwise,
+ * when the fact names a client, a provisional one for it. A topic nothing names, from no client, reaches nothing, as a
+ * package nothing names does.
  */
 function queuesFor(design: Design, fact: FactOf<"publish" | "subscribe">): string[] {
-  if (fact.store !== undefined) return [datastoreFor(design, fact.store)];
-  if (fact.fact === "subscribe" && fact.source !== undefined && !QUEUE_SOURCES.includes(fact.source)) return [];
-  return Object.entries(design.system.datastores ?? {})
+  const store = fact.store;
+  const designed = Object.entries(design.system.datastores ?? {});
+  const owner = store === undefined ? undefined : designed.find(([, datastore]) => detects(datastore.detect, store));
+  if (owner !== undefined) return [owner[0]];
+  const queued = fact.fact === "publish" || fact.source === undefined || QUEUE_SOURCES.includes(fact.source);
+  const listing = designed
     .filter(([, datastore]) => datastore.kind === "queue" && Object.hasOwn(datastore.collections ?? {}, fact.topic))
     .map(([id]) => id);
+  if (queued && listing.length > 0) return listing;
+  return store === undefined ? [] : [datastoreFor(design, store)];
 }
 
 const QUEUE_SOURCES: readonly string[] = ["queue", "pubsub", "stream"];

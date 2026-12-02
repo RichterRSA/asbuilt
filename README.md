@@ -1,8 +1,8 @@
 # asbuilt
 
-**Status: early. The format is a 0.x draft; the scanner reads Next.js, Fastify, Prisma and Kysely, imports, outbound
-HTTP and environment variables in TypeScript and JavaScript, and runs extractor programs a repository brings for
-anything else.**
+**Status: early. The format is a 0.x draft; the scanner reads Next.js, Fastify, Azure Functions, Prisma and Kysely,
+imports, outbound HTTP and environment variables in TypeScript and JavaScript, and runs extractor programs a repository
+brings for anything else.**
 
 asbuilt keeps an architecture design and the code it describes in step.
 
@@ -112,8 +112,8 @@ extractors:
 1. The design format, its JSON Schemas and a validator. *(done)*
 2. Scanner core, the diff and the `asbuilt` command; extractors for Next.js and Prisma. *(done)*
 3. More TypeScript: Fastify, Kysely, imports, packages, outbound HTTP and environment variables (externals and the
-   connections between services and components); extractor programs over the protocol. *(done)* Then Express, Azure
-   Functions and MongoDB.
+   connections between services and components); extractor programs over the protocol. *(done)* Azure Functions
+   *(done)*. Then Express and MongoDB.
 4. Likely renames *(done)*, and `init`: draft a design from the code.
 5. More languages: ast-grep rules, so most frameworks need no program.
 

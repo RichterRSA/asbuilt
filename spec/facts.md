@@ -132,6 +132,40 @@ object with a `handler`. `<anything>.route({ method, url, handler })` counts too
 routes registered on an instance passed in as a parameter count. `:id` is `{id}` and a trailing `*` is `{...}`. A
 `register` prefix isn't applied yet. It covers `route` in each such package's folder.
 
+**`azure-functions`.** A package that depends on `@azure/functions` is a function app. It is read in two models.
+
+*Node.js v4*, from calls of `app` however it is imported (`import { app }`, an alias, `import * as`, or `require`):
+
+- `app.http(name, { methods, route, authLevel, handler })` is a `route` for each method, and so are the shortcuts
+  `app.get`, `post`, `put`, `patch` and `deleteRequest`, which take a handler or options and fix the method. The path is
+  the route prefix and the `route`. A missing `route` is the function's name; a missing `methods` is `GET` and `POST`,
+  the library's own default (Microsoft's reference says "all methods", but `@azure/functions` v4 registers `GET` and
+  `POST`); a missing `authLevel` is `anonymous`. The prefix is `api`, or the `extensions.http.routePrefix` of the
+  package's `host.json`, which may be `""`. Parameters are written `{id}`: a constraint (`{id:int}`), an optional mark
+  (`{id?}`) and a default (`{id=7}`) are dropped, and a catch-all `{*rest}` is `{...rest}`. `auth` is `none` for
+  `anonymous` and `key` for `function` and `admin`. `handler` is the name of the function given, when it is a name.
+- `app.timer(name, { schedule })` is a `schedule` named for the function, with the NCRONTAB expression as written
+  as `cron`, and `once: false`. A `%AppSetting%` expression stays as written.
+- `app.storageQueue` and `serviceBusQueue` (`queue`), `serviceBusTopic` (`pubsub`), `eventHub` (`stream`), `storageBlob`
+  (`storage`) and `cosmosDB` (`database`) are each a `subscribe`. The `topic` is the `queueName`, `topicName`,
+  `eventHubName`, `path` (as written, `uploads/{name}`) or `containerName`. The `store` is `{ env }` of the `connection`
+  setting; a storage queue or blob trigger with none (or `""`) uses the host's storage, `AzureWebJobsStorage`.
+- `output.storageQueue`, `serviceBusQueue`, `serviceBusTopic` and `eventHub` are each a `publish`, with `topic` and
+  `store` as above, when the function lists them in `extraOutputs` or `return`, written there or held by a
+  module-level `const` of the same file. An output no function lists gives nothing.
+
+*Node.js v3*, from each `function.json` (the function is named for its folder): its `httpTrigger`, `timerTrigger`,
+`queueTrigger`, `serviceBusTrigger` (a queue, or a topic when it has `topicName`), `eventHubTrigger`, `blobTrigger`
+and `cosmosDBTrigger` bindings, and its `queue`, `serviceBus` and `eventHub` outputs, read as above, with the v3
+defaults: a missing `authLevel` is `function`, and a missing `methods` is `ANY`. A `disabled` binding gives nothing.
+
+A name, route, method or other option that isn't a string the file states (a literal, or a module-level `const` holding
+one), or that comes from a spread, leaves that fact out; a `schedule` that isn't a string gives the `schedule` without
+a `cron`, and an `authLevel` or `connection` that isn't one gives the fact without `auth` or `store`. Event Grid
+triggers (`app.eventGrid`) name nothing the code states, so they give nothing, nor do other kinds of binding (Cosmos DB
+outputs, tables, SQL), `app.generic`, or `app.setup`. Functions registered by code that loops or calls a helper aren't
+seen. It covers `route`, `schedule`, `subscribe` and `publish` in each such package's folder.
+
 **`kysely`.** In a package that depends on `kysely`, reports a `data` fact, with store `{ package: "pkg:npm/kysely" }`,
 for each query builder call that names a table in a string: `selectFrom` and the joins read, `insertInto`,
 `replaceInto`, `updateTable` and `mergeInto` write, `deleteFrom` deletes. The collection is the name as written, without

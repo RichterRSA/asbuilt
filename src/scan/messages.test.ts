@@ -162,6 +162,20 @@ describe("messages and queues", () => {
     expect(scan.datastores.queues?.collections["mail-out"]?.ops).toEqual(["write"]);
   });
 
+  it("reach the queue listing the topic when no datastore detects their store", () => {
+    const fact: Fact = {
+      fact: "publish",
+      topic: "mail-out",
+      store: { env: "AzureWebJobsStorage" },
+      at: at(1),
+      by: "t",
+    };
+    const found = buildScan(d, FILES, [fact], covers);
+    expect(Object.keys(found.datastores)).toEqual(["queues"]);
+    const elsewhere: Fact = { ...fact, topic: "unlisted" };
+    expect(Object.keys(buildScan(d, FILES, [elsewhere], covers).datastores)).toEqual(["~env:AzureWebJobsStorage"]);
+  });
+
   it("are unchecked where nothing looked for messages", () => {
     const quiet = diff(d, buildScan(d, FILES, [], []));
     expect(states(quiet)["datastore:queues"]).toBe("unchecked");
