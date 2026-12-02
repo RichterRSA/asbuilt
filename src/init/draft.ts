@@ -7,6 +7,7 @@ import type { Fact, FactOf } from "../facts/fact.ts";
 import { diff } from "../scan/diff.ts";
 import { placement } from "../scan/place.ts";
 import { buildScan } from "../scan/scan.ts";
+import { appsOf } from "./apps.ts";
 import { type Components, componentsFor } from "./components.ts";
 import { escapeGlob } from "./glob.ts";
 import { serviceKind, viaOfExternal } from "./guess.ts";
@@ -30,42 +31,24 @@ export type Drafted = {
   skipped: string[];
 };
 
-/**
- * The roots of the apps in a repository. A root an extractor covered is an app when that extractor found facts under
- * it. Roots inside another root are part of it, as are those of a repository whose own root holds such facts outside
- * the others. When no root is an app, the repository is one.
- */
-export function appRoots(facts: readonly Fact[], covers: readonly Coverage[]): string[] {
-  const roots = [...new Set(covers.map((cover) => cover.root))].sort();
-  const nested = (root: string) => roots.some((other) => other !== "" && other !== root && root.startsWith(other));
-  const outer = roots.filter((root) => root !== "" && !nested(root));
-  const within = (file: string, list: readonly string[]) => list.some((root) => file.startsWith(root));
-  // A fact counts for a root when the extractor that found it covered the root; one with no extractor named counts.
-  const counts = (fact: Fact, root: string) =>
-    fact.by === undefined ||
-    covers.some((cover) => cover.root === root && (cover.by === undefined || cover.by === fact.by));
-  if (roots.includes("") && facts.some((fact) => counts(fact, "") && !within(fact.at.file, outer))) return [""];
-  const apps = outer.filter((root) => facts.some((fact) => fact.at.file.startsWith(root) && counts(fact, root)));
-  return apps.length > 0 ? apps : [""];
-}
-
 /** A design that describes the code as it is: what `asbuilt diff` finds in the code, drawn as a design. */
 export function draftDesign(input: DraftInput): Drafted {
   const skipped: string[] = [];
-  const roots = appRoots(input.facts, input.covers);
+  const apps = appsOf(input.facts, input.covers);
   const system: SystemFile = {
     asbuilt: "0.1",
     system: idOf(input.name, "system"),
     services: {},
   };
   const taken = new Set<string>();
-  const rootOf: Record<string, string> = {};
-  for (const root of roots) {
+  const appOf: Record<string, (typeof apps)[number]> = {};
+  for (const app of apps) {
+    const { root, libraries } = app;
     const id = unique(serviceId(root, input.appNames?.[root] ?? input.name), taken);
-    const under = input.facts.filter((fact) => fact.at.file.startsWith(root));
+    const under = input.facts.filter((fact) => [root, ...libraries].some((dir) => fact.at.file.startsWith(dir)));
     const kind = serviceKind(new Set(under.flatMap((fact) => (fact.by === undefined ? [] : [fact.by]))));
-    system.services[id] = { kind, paths: [`${escapeGlob(root)}**`] };
-    rootOf[id] = root;
+    system.services[id] = { kind, paths: [root, ...libraries].map((dir) => `${escapeGlob(dir)}**`) };
+    appOf[id] = app;
   }
 
   // Which files carry facts, and which of a service's files are imported, decides its components.
@@ -82,8 +65,8 @@ export function draftDesign(input: DraftInput): Drafted {
   }
   const components: Record<string, Components> = {};
   const design: Design = { system, services: {} };
-  for (const [id, root] of Object.entries(rootOf)) {
-    components[id] = componentsFor(root, [...(relevant[id] ?? [])].sort());
+  for (const [id, { root, libraries }] of Object.entries(appOf)) {
+    components[id] = componentsFor(root, [...(relevant[id] ?? [])].sort(), libraries);
     design.services[id] = { components: components[id]?.components ?? {} };
   }
   const located = placement(design).place;

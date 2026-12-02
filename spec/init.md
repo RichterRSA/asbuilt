@@ -16,9 +16,13 @@ datastores, externals, connections. The same repository gives the same files, by
 **Services.** One per app. The roots of an app are the roots the extractors' `covers` name. A root inside another is
 part of it; a root under which the extractors that cover it found no fact is not an app. When the repository's own root
 is covered and the extractors that cover it found facts outside the other roots, it is one app, and so are all of them.
-With no app found, the repository is one service. A service has `paths: ["<root>**"]` (`**` for the root), and its id is
-the folder's name, slugged, or, for the repository's root, the name in its `package.json` or `app.json` (scope removed),
-else the repository folder's. Two equal ids get `-2`, `-3`. Files outside every service are outside the design.
+With no app found, the repository is one service. A root that another root imports (not counting imports in test files)
+is a library, not an app: a library that only one app uses, directly or through other libraries, is part of that app's
+service, and one that several apps use is a service of its own. When every root is imported by another, each is its own
+service. A service has `paths: ["<root>**"]` (`**` for the root), and `<library>**` for each library it takes in, and
+its id is the folder's name, slugged, or, for the repository's root, the name in its `package.json` or `app.json` (scope
+removed), else the repository folder's. Two equal ids get `-2`, `-3`. Files outside every service are outside the
+design.
 
 `kind`: `function` when an Azure Functions extractor reported facts in it; else `extension` for AL; `web` for Next.js;
 else `service`.
@@ -26,7 +30,8 @@ else `service`.
 **Components.** Only files that carry facts, or are imported by a file in the same service, count. A service's source
 root is its `src/` when all of them are in it, else its root. There is one component per folder directly under the
 source root (`paths: ["<folder>/**"]`, id the folder's name slugged) and `main` (`paths: ["<root>*"]`) for files at the
-source root.
+source root. Each library a service takes in is one component, named for its folder (`packages/data-schemas/` is
+`data-schemas`).
 
 **Endpoints.** Every route, schedule, topic and action found, in full (no patterns), in its file's component, in the
 form the scan matches: a route as `METHOD /path`; a schedule by name, with `cron` and `once` as stated; a topic with its

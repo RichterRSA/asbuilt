@@ -8,7 +8,8 @@ import { type Aliases, isAliased, readAliases, resolveImport } from "./js/resolv
 /**
  * Imports of JavaScript and TypeScript files: `import`, `export … from`, `require(…)` and `import(…)` with a string.
  * A relative import found among the repository's files is an `import` fact to that file, and so is one through a path
- * alias of the file's package (`compilerOptions.paths`); an alias that names no file is left out. A package of the repository
+ * alias of the file's package (`compilerOptions.paths`); an alias with a prefix (`~/*`) that names no file is left out,
+ * and a specifier that only a bare `*` matches is a package when it names no file. A package of the repository
  * itself (a workspace package, by its `package.json` name) is an `import` fact to that `package.json`. Any other
  * package is a `package` fact, with its npm package URL. Node's own modules are left out.
  */
@@ -71,10 +72,10 @@ function factFor(
   { workspace, known, aliases }: Context,
 ): Fact | undefined {
   const at = { file: parsed.file, line: parsed.line(node.start) };
-  if (specifier.startsWith(".") || isAliased(specifier, aliases)) {
-    const to = resolveImport(parsed.file, specifier, known, aliases);
-    return to === undefined || to === parsed.file ? undefined : { fact: "import", to, at };
-  }
+  // A bare specifier may still be a file through a catch-all alias (`"*": ["*", "node_modules/*"]`); if not, a package.
+  const to = resolveImport(parsed.file, specifier, known, aliases);
+  if (to !== undefined) return to === parsed.file ? undefined : { fact: "import", to, at };
+  if (specifier.startsWith(".") || isAliased(specifier, aliases)) return undefined;
   if (specifier.startsWith("node:") || specifier.startsWith("/") || specifier.includes(":")) return undefined;
   const name = packageName(specifier);
   if (BUILTIN.has(name)) return undefined;

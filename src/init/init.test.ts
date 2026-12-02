@@ -9,7 +9,7 @@ import type { Fact } from "../facts/fact.ts";
 import { diff } from "../scan/diff.ts";
 import { scanRepo } from "../scan/run.ts";
 import { addDrift } from "./add.ts";
-import { appRoots } from "./draft.ts";
+import { appRoots, appsOf } from "./apps.ts";
 import { appendItem, insertEntry } from "./edit.ts";
 import { storeKindFromPackage, viaOfExternal } from "./guess.ts";
 import { externalIdFromEnv, externalIdFromHost, serviceId, storeIdFromEnv, storeIdFromPackage } from "./names.ts";
@@ -124,6 +124,26 @@ describe("apps", () => {
     ];
     expect(appRoots([fact("api/a.ts", "imports"), fact("config/b.js", "imports")], covers)).toEqual(["api/"]);
     expect(appRoots([fact("api/a.ts", "imports"), fact("tools/c.py", "python")], covers)).toEqual([""]);
+  });
+
+  it("puts a library one app uses in that app, and keeps one several apps use apart", () => {
+    const imports = (file: string, to: string): Fact => ({ fact: "import", to, at: { file, line: 1 }, by: "imports" });
+    const roots = ["api/", "web/", "packages/db/", "packages/server/", "packages/types/"];
+    const covers = roots.map((root) => ({ kind: "import" as const, root, by: "imports" }));
+    const facts = [
+      imports("api/main.ts", "packages/server/package.json"),
+      imports("packages/server/a.ts", "packages/db/package.json"),
+      imports("packages/db/a.ts", "packages/types/package.json"),
+      imports("api/main.ts", "packages/types/package.json"),
+      imports("web/app.ts", "packages/types/package.json"),
+      imports("packages/types/index.ts", "packages/types/ids.ts"),
+      imports("config/x.js", "packages/db/package.json"),
+    ];
+    expect(appsOf(facts, covers)).toEqual([
+      { root: "api/", libraries: ["packages/db/", "packages/server/"] },
+      { root: "packages/types/", libraries: [] },
+      { root: "web/", libraries: [] },
+    ]);
   });
 });
 
