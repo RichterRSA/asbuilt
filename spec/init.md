@@ -35,7 +35,8 @@ when the code states it. An endpoint gets an `id` of its own only where its trig
 
 **Datastores.** One for each client named in `data`, `publish` and `subscribe` facts: `detect` is the client
 (`{ package }` or `{ env }`), `collections` the real names found. The id comes from the environment variable (without an
-ending such as `_URL`, `_CONNECTION_STRING`, `_CONN`) or the package's name (`@prisma/client` is `prisma`; an AL app's
+ending such as `_URL`, `_CONNECTION_STRING`, `_CONN`; a platform's own setting has a fixed id, so `AzureWebJobsStorage`
+is `function-storage`) or the package's name (`@prisma/client` is `prisma`; an AL app's
 tables are `<app>-tables`). `kind` is guessed from the client: relational for SQL clients, Prisma, Kysely and AL
 tables; document for MongoDB and Cosmos; key-value for Azure Tables; blob for blob storage; queue for storage queues,
 Service Bus and Event Hubs, and for a client only seen through topics sent and taken; else `other`. AL tables, the app's
@@ -48,7 +49,11 @@ its name without `_BASE_URL`, `_API_URL`, `_URL`, `_ENDPOINT`, `_HOST`, or for `
 each package on the SDK list (`src/init/sdks.ts`, by package URL or prefix: payments, mail and SMS, AI, auth,
 monitoring, search, and AWS, Azure and Google cloud services; datastore clients are not on it); and each AL app
 dependency. Ids that collide are told apart in this order: SDKs first, then dependencies, hosts, environment
-variables; a later one that finds its id taken uses its full host slug, then `-2`, `-3`. An environment variable whose
+variables; a later one that finds its id taken uses its full host slug, then `-2`, `-3`. A host that a service on the
+SDK list answers on (`src/init/sdk-hosts.ts`: `api.stripe.com`, `login.microsoftonline.com`, …) is that service's: it
+joins the external the SDK made, or makes one with the service's id, so one system is one external. An AL dependency
+Microsoft publishes (System Application, Base Application, …) is part of Business Central: it joins the
+`business-central` external's `detect` rather than making one of its own. An environment variable whose
 id would be one of the system's own services (`API_BASE_URL` for `api`) is that service's instead: the service gets
 `detect: [{ env }]`, and the connection to it is `via: http`.
 

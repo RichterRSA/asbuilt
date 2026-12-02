@@ -51,9 +51,15 @@ function fromEnv(name: string, endings: Endings): string {
   return words.join("-");
 }
 
+/** Settings a platform defines, whose names say little of what they hold, with the id of what they connect to. */
+const WELL_KNOWN_STORES: Record<string, string> = {
+  // The storage account an Azure Functions app runs on: its queues, blobs and timers' state.
+  AzureWebJobsStorage: "function-storage",
+};
+
 /** A datastore's id from the environment variable that holds its connection: `ORDERS_DB_URL` is `orders`. */
 export function storeIdFromEnv(name: string): string {
-  return fromEnv(name, STORE_ENDINGS);
+  return WELL_KNOWN_STORES[name] ?? fromEnv(name, STORE_ENDINGS);
 }
 
 /** An external's id from the environment variable that holds its URL: `PAYMENTS_BASE_URL` is `payments`. */

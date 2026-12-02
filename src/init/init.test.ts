@@ -150,6 +150,41 @@ describe("a URL from an environment variable named for a service", () => {
   });
 });
 
+describe("one system, one external", () => {
+  const at = { file: "api/src/clients.ts", line: 2 };
+  it("puts a host a listed service answers on with its SDK, or names it for the service", () => {
+    const facts: Fact[] = [
+      { fact: "package", package: "pkg:pypi/msal", at, by: "t" },
+      { fact: "http", method: "POST", url: { literal: "https://login.microsoftonline.com/x/token" }, at, by: "t" },
+      { fact: "http", method: "POST", url: { literal: "https://api.stripe.com/v1/charges" }, at, by: "t" },
+      { fact: "http", method: "GET", url: { literal: "https://api.carrier.example/track" }, at, by: "t" },
+    ];
+    expect(draftOutside(facts).externals).toEqual({
+      carrier: { detect: [{ host: "api.carrier.example" }] },
+      "microsoft-identity": { detect: [{ package: "pkg:pypi/msal" }, { host: "login.microsoftonline.com" }] },
+      stripe: { detect: [{ host: "api.stripe.com" }] },
+    });
+  });
+
+  it("counts Microsoft's own apps as part of Business Central", () => {
+    const facts: Fact[] = [
+      { fact: "package", package: "pkg:generic/microsoft/system-application", at, by: "al" },
+      { fact: "package", package: "pkg:generic/acme/shipping-base", at, by: "al" },
+    ];
+    expect(draftOutside(facts).externals).toEqual({
+      "business-central": {
+        name: "Microsoft Dynamics 365 Business Central",
+        detect: [{ package: "pkg:generic/microsoft/system-application" }],
+      },
+      "shipping-base": { detect: [{ package: "pkg:generic/acme/shipping-base" }] },
+    });
+  });
+
+  it("names the Functions host's own storage", () => {
+    expect(storeIdFromEnv("AzureWebJobsStorage")).toBe("function-storage");
+  });
+});
+
 describe("collisions", () => {
   it("gives two externals that make the same id different ones", async () => {
     const root = await scratch();

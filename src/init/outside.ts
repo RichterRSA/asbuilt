@@ -11,6 +11,7 @@ import {
   storeIdFromPackage,
   unique,
 } from "./names.ts";
+import { sdkForHost } from "./sdk-hosts.ts";
 import { sdkExternal } from "./sdks.ts";
 
 type Source = (typeof SOURCES)[number];
@@ -27,6 +28,9 @@ export type Outside = {
 
 /** The platform an AL app runs in, whose tenant database holds its tables. */
 const BUSINESS_CENTRAL = "business-central";
+const BUSINESS_CENTRAL_NAME = "Microsoft Dynamics 365 Business Central";
+/** Apps Microsoft publishes (System Application, Base Application, …) are part of Business Central itself. */
+const MICROSOFT_APPS = "pkg:generic/microsoft/";
 
 const COLLECTION = /^\S(?:.*\S)?$/;
 
@@ -68,7 +72,7 @@ export function draftOutside(facts: readonly Fact[], serviceIds: readonly string
   const inBusinessCentral = [...stores.keys()].some((key) => key.startsWith("package:pkg:generic/"));
   if (inBusinessCentral) {
     claimed.add(BUSINESS_CENTRAL);
-    externals[BUSINESS_CENTRAL] = { name: "Microsoft Dynamics 365 Business Central" };
+    externals[BUSINESS_CENTRAL] = { name: BUSINESS_CENTRAL_NAME };
   }
   for (const key of [...stores.keys()].sort()) {
     const store = stores.get(key);
@@ -111,9 +115,28 @@ export function draftOutside(facts: readonly Fact[], serviceIds: readonly string
   for (const [id, purls] of [...sdks].sort(([a], [b]) => (a < b ? -1 : 1))) {
     externals[unique(id, claimed)] = { detect: purls.map((purl) => ({ package: purl })) };
   }
-  for (const purl of dependencies)
-    externals[unique(externalIdFromPackage(purl), claimed)] = { detect: [{ package: purl }] };
+  for (const purl of dependencies) {
+    if (purl.startsWith(MICROSOFT_APPS)) {
+      claimed.add(BUSINESS_CENTRAL);
+      const platform = externals[BUSINESS_CENTRAL] ?? { name: BUSINESS_CENTRAL_NAME };
+      platform.detect = [...(platform.detect ?? []), { package: purl }];
+      externals[BUSINESS_CENTRAL] = platform;
+    } else externals[unique(externalIdFromPackage(purl), claimed)] = { detect: [{ package: purl }] };
+  }
+  // A host a listed service answers on is that service's, whether its SDK made the external or not.
+  const byHost: string[] = [];
   for (const host of [...hosts].sort()) {
+    const service = sdkForHost(host);
+    if (service === undefined) {
+      byHost.push(host);
+      continue;
+    }
+    claimed.add(service);
+    const found = externals[service] ?? {};
+    found.detect = [...(found.detect ?? []), { host }];
+    externals[service] = found;
+  }
+  for (const host of byHost) {
     const wanted = externalIdFromHost(host);
     const id = claimed.has(wanted) ? unique(idOf(host, "host"), claimed) : unique(wanted, claimed);
     externals[id] = { detect: [{ host }] };
