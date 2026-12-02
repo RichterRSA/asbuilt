@@ -82,7 +82,7 @@ as a likely rename, and `asbuilt rename --base <ref>` writes the new route into 
 ```yaml
 - uses: actions/checkout@v4
   with: { fetch-depth: 0 }          # the base commit has to be there
-- run: npx @richterrsa/asbuilt@0.2.1 check --base origin/${{ github.base_ref }} --markdown >> "$GITHUB_STEP_SUMMARY"
+- run: npx @richterrsa/asbuilt@0.4.0 check --base origin/${{ github.base_ref }} --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 ## As a library
