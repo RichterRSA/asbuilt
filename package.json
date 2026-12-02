@@ -34,7 +34,8 @@
     "bin",
     "dist",
     "schema",
-    "spec"
+    "spec",
+    "vendor"
   ],
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
@@ -48,7 +49,6 @@
   "dependencies": {
     "@ast-grep/lang-python": "0.0.6",
     "@ast-grep/napi": "0.51.3",
-    "@sshadows/tree-sitter-al": "5.4.0",
     "oxc-parser": "0.160.0",
     "picomatch": "4.0.7",
     "web-tree-sitter": "0.27.2",

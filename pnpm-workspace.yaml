@@ -1,7 +1,4 @@
 # The Python parser ships prebuilt for Linux, macOS and Windows x64; its install script only builds one from source
 # (needs tree-sitter-cli) on other platforms.
-# The AL grammar is read as WebAssembly (tree-sitter-al.wasm) by web-tree-sitter; its install script would compile a
-# native binding asbuilt never loads.
 allowBuilds:
   "@ast-grep/lang-python": false
-  "@sshadows/tree-sitter-al": false

@@ -1,4 +1,4 @@
-import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import type { Node } from "web-tree-sitter";
 
 export type { Node };
@@ -19,7 +19,8 @@ export function alParser(): Promise<Parse> {
   loaded ??= (async () => {
     const { Parser, Language } = await import("web-tree-sitter");
     await Parser.init();
-    const wasm = createRequire(import.meta.url).resolve("@sshadows/tree-sitter-al/tree-sitter-al.wasm");
+    // The grammar is shipped with asbuilt (see vendor/tree-sitter-al/README.md), three folders up from src/ or dist/.
+    const wasm = fileURLToPath(new URL("../../../vendor/tree-sitter-al/tree-sitter-al.wasm", import.meta.url));
     const parser = new Parser();
     parser.setLanguage(await Language.load(wasm));
     return (text: string): Parsed => {
