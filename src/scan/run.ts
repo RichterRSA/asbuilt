@@ -2,6 +2,7 @@ import { lstat, readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import type { Design } from "../design/check.ts";
 import { type Located, loadDesign } from "../design/load.ts";
+import { al } from "../extract/al.ts";
 import { azureFunctions } from "../extract/azure-functions.ts";
 import type { Coverage, Extractor } from "../extract/extractor.ts";
 import { fastify } from "../extract/fastify.ts";
@@ -25,6 +26,7 @@ export const BUILT_INS: readonly Extractor[] = [
   fastify,
   azureFunctions,
   pythonAzureFunctions,
+  al,
   kysely,
   imports,
   outbound,

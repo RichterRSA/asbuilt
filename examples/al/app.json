@@ -1,0 +1,25 @@
+{
+  "id": "6d3f1c0a-52b7-4e0e-9a41-0c7b8d2e5f11",
+  "name": "Parcel Tracker",
+  "publisher": "Gullwing Logistics",
+  "version": "1.0.0.0",
+  "brief": "Tracks parcels from a depot to a customer's door",
+  "dependencies": [
+    {
+      "id": "b1a5c3de-7f20-4c88-8e6a-3d9f4a1b6c02",
+      "name": "Depot Base",
+      "publisher": "Gullwing Logistics",
+      "version": "1.0.0.0"
+    },
+    {
+      "id": "63ca2fa4-4f03-4f2b-a480-172fbf1b7c1d",
+      "name": "System Application",
+      "publisher": "Microsoft",
+      "version": "26.0.0.0"
+    }
+  ],
+  "platform": "1.0.0.0",
+  "application": "26.0.0.0",
+  "idRanges": [{ "from": 71000, "to": 71099 }],
+  "runtime": "14.0"
+}

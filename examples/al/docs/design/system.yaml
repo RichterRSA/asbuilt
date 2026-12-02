@@ -1,0 +1,44 @@
+# yaml-language-server: $schema=../../../../schema/system.schema.json
+asbuilt: "0.1"
+system: parcel-tracker
+about: A Business Central extension that tracks parcels from a depot to a customer's door, to show the AL extractor.
+
+services:
+  tracker:
+    kind: service
+    name: Parcel Tracker extension
+    paths: [app.json, src/**]
+    about: The AL app, running inside Business Central. An OData API for parcels, event subscribers and two jobs.
+
+externals:
+  depot-base:
+    name: Depot Base
+    about: The app this one depends on.
+    detect: [{ package: pkg:generic/gullwing-logistics/depot-base }]
+  carrier:
+    name: Carrier notification service
+    detect: [{ host: carrier.example.test }]
+
+datastores:
+  tracker-tables:
+    kind: relational
+    engine: business-central
+    about: The tables this app defines, in the tenant database.
+    detect: [{ package: pkg:generic/business-central/extension-tables }]
+    collections:
+      Parcel: {}
+      Parcel Event: { about: Append-only history of a parcel. }
+  base-tables:
+    kind: relational
+    engine: business-central
+    about: Standard tables this app reads or writes.
+    detect: [{ package: pkg:generic/business-central/base-application }]
+    collections:
+      Customer: {}
+      Job Queue Entry: {}
+
+connections:
+  - { from: service:tracker, to: external:depot-base, via: other }
+  - { from: service:tracker, to: external:carrier, via: http }
+  - { from: service:tracker, to: datastore:tracker-tables, via: driver }
+  - { from: service:tracker, to: datastore:base-tables, via: driver }

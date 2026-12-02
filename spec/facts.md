@@ -210,6 +210,59 @@ endpoint for it then shows as planned. It covers `route`, `schedule`, `subscribe
 The parser, `@ast-grep/napi` with its Python grammar, is a native module, loaded only once a Python file of a function
 app is read.
 
+**`al`.** A Business Central extension is a folder with an `app.json` and `.al` files under it; a file belongs to the app
+of the nearest `app.json` above it. Objects are read from a syntax tree (tree-sitter's AL grammar, run as WebAssembly by
+`web-tree-sitter`), so comments, strings, `''` escapes, `"quoted names"` and case are read as AL reads them. Names are
+matched without regard to case. It reports:
+
+- a `route` for each method of an API page (`PageType = API`) that states `APIPublisher`, `APIGroup`, `APIVersion` and
+  `EntitySetName` as string literals. The paths are the standard OData ones:
+  `/api/{publisher}/{group}/{version}/companies({companyId})/{entitySet}` for the collection, with `({id})` after the
+  entity set for one entity. `GET` is a route for both. `POST` on the collection, `PATCH` on an entity and `DELETE`
+  on an entity are routes unless the page sets `InsertAllowed`, `ModifyAllowed` or `DeleteAllowed` to `false`, or
+  `Editable` to `false`. A procedure with `[ServiceEnabled]` is a bound action: `POST
+  …/{entitySet}({id})/Microsoft.NAV.{procedure}`. The `handler` is the page's name, and `Page.Procedure` for an action.
+  `auth` is left out: the code doesn't say. The `at` of the page's routes is its `EntitySetName`;
+- a `subscribe`, with `source: "event"`, for each `[EventSubscriber(ObjectType::T, T::"Publisher", 'Event', 'Element',
+  …)]` whose publisher is an object named in the code and whose event and element are literals. The `topic` is
+  `T::Publisher#Event`, with `#Element` added when the element is not empty (`Codeunit::Sales-Post#OnAfterPostSalesDoc`,
+  `Table::Sales Header#OnAfterValidateEvent#Sell-to Customer No.`); the `handler` is the procedure;
+- a `package` for each of `app.json`'s `dependencies`: `pkg:generic/{publisher}/{name}`, each in lower case words joined
+  by hyphens (`pkg:generic/ember-works/glaze-base`), since AL dependencies have no package URL of their own;
+- a `schedule`, with the codeunit's name as `name` and `handler`, for `TaskScheduler.CreateTask(Codeunit::"Name", …)`
+  (`once: true`), and for a job queue entry made in code, `Entry."Object ID to Run" := Codeunit::"Name"`. For that, a
+  literal `Entry."Recurring Job" := true` or `false` in the same procedure gives `once` (`false`, `true`), and for a
+  recurring job a literal `Entry."No. of Minutes between Runs"` gives the `cron` when one expression says it: every `n`
+  minutes under an hour (`*/n * * * *`), or every whole number of hours up to a day (`0 */h * * *`, `0 0 * * *`). The
+  `at` is where the job is made, not the codeunit;
+- an `http` for a call of an `HttpClient` (`Get`, `Post`, `Put`, `Delete`, `Patch`) or a `SetRequestUri` of an
+  `HttpRequestMessage` whose URL is a literal. The method is the client's call, or the one the request names in the
+  same procedure (`Request.Method := 'POST'`, `Request.Method('POST')`), when it names exactly one;
+- a `data` fact for each table a `Record` variable's call reads (`Get`, `Find`, `FindFirst`, `FindLast`, `FindSet`, `Count`,
+  `IsEmpty`, `CalcFields`, `CalcSums`), writes (`Insert`, `Modify`, `ModifyAll`, `Rename`) or deletes (`Delete`,
+  `DeleteAll`), once for each table and `op` in an object. The variable is a parameter, a `var`, or a global of the
+  object, and a record that is `temporary` is memory, so it gives nothing. `Rec` and `xRec` are the table of a table
+  object, the table a table extension extends, a page's `SourceTable`, and a codeunit's `TableNo`. A page's source table
+  is also read, and written unless the page sets `Editable` to `false` or turns off all of `InsertAllowed`,
+  `ModifyAllowed` and `DeleteAllowed`. Each `key` of a table is an `index`. The `collection` is the table's name, with its
+  spaces. A table the app defines (a `table` object that isn't `TableType = Temporary`) is in the store `{ package:
+  "pkg:generic/business-central/extension-tables" }`; every other table, the base application's and that of the app's
+  dependencies, is in `{ package: "pkg:generic/business-central/base-application" }`. Tables of a temporary table
+  object give nothing;
+- an `import` for the first reference from a file to each other file of the app that declares the object referred to: a
+  `Record`, `Codeunit`, `Page`, `Report`, `Query`, `XmlPort` or `Enum` variable, a `Codeunit::"Name"` or `Database::"Name"`
+  reference, `extends`, `SourceTable` and `TableNo`.
+
+Left out, with a warning at its line where the code is there but not literal: an API page whose path isn't stated in
+literals; an `[EventSubscriber]` whose publisher or event isn't; a `TaskScheduler.CreateTask` whose first argument isn't
+`Codeunit::"Name"`; an `http` call whose URL is built at run time (from a setup table, say), which is most of them; a
+`Record` named by its table's id (`Record 18`). A file the grammar can't read in full also gets a warning, and what the
+parser recovered is still read. Not read: `RecordRef` and `FieldRef`, a table reached through a page's data items or a
+report's, page `action`s, `[IntegrationEvent]` publishers, control add-ins, permission sets and reports. It covers
+`route`, `subscribe`, `schedule`, `import` and `package` in each app's folder, and `data` for the two stores above; it
+doesn't cover `http`, since URLs are mostly built from setup. The parser is a native-free WebAssembly module, loaded
+only once an AL file of an app is read.
+
 **`kysely`.** In a package that depends on `kysely`, reports a `data` fact, with store `{ package: "pkg:npm/kysely" }`,
 for each query builder call that names a table in a string: `selectFrom` and the joins read, `insertInto`,
 `replaceInto`, `updateTable` and `mergeInto` write, `deleteFrom` deletes. The collection is the name as written, without
