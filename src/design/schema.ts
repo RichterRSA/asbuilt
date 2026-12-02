@@ -135,11 +135,14 @@ const Route = z
 
 /**
  * An action: its name as the code gives it (an exported function, a page action), or `file#name` when two files have
- * the same name. A name may hold spaces, but not `#` or space at either end.
+ * the same name. A name or file may hold spaces, but not `#`, nor a space at either end.
  */
 const Action = z
   .string()
-  .regex(/^([^\s#]+#)?[^\s#](?:[^#]*[^\s#])?$/, "An action is a name, or file#name: src/app/login/actions.ts#login.");
+  .regex(
+    /^([^\s#](?:[^#]*[^\s#])?#)?[^\s#](?:[^#]*[^\s#])?$/,
+    "An action is a name, or file#name: src/app/login/actions.ts#login.",
+  );
 
 export const AUTH = ["none", "user", "service", "signature", "key", "other"] as const;
 /** What delivers the messages a topic endpoint handles (see spec/design.md). */

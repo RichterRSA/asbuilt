@@ -105,6 +105,7 @@ describe("loadDesign", () => {
   - { action: deleteUser, component: routes, auth: user, role: admin }
   - { action: "src/app/login/actions.ts#login", component: routes, auth: none }
   - { action: "Release Order", component: routes }
+  - { action: "src/Order Pages/OrderCard.Page.al#Release Order", component: routes }
 `,
     });
     expect(problems(loaded)).toEqual([]);
@@ -114,6 +115,7 @@ describe("loadDesign", () => {
       "action-delete-user",
       "action-src-app-login-actions-ts-login",
       "action-release-order",
+      "action-src-order-pages-order-card-page-al-release-order",
     ]);
   });
 

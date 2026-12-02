@@ -219,7 +219,7 @@ service's `paths`. A file belongs to the first component, in file order, whose g
 | `route` | An HTTP method (or `ANY`) and path | `POST /orders/{id}/refund` |
 | `schedule` | A scheduled handler, by the name the framework registers it under, or the handler's name when it has none | `sendDailyDigest` |
 | `topic` | A subscription to a queue, topic or event, by its name. With `source`, only a subscription with that source, or none stated, matches (see [facts.md](facts.md#facts)): `queue`, `pubsub`, `stream`, `storage`, `database`, `event`, `other` | `order-placed` |
-| `action` | Something a client calls directly, by the name the code gives it: a Next.js server action's exported name, a page action's caption. A name may hold spaces, but not `#`. When two files have the same name, `file#name` | `deleteUser` |
+| `action` | Something a client calls directly, by the name the code gives it: a Next.js server action's exported name, a Business Central page action's name (`"Release Order"` is `Release Order`). A name may hold spaces, but not `#`. When two files have the same name, `file#name`; the file may hold spaces too | `deleteUser` |
 
 Path parameters are written `{name}`; the scan treats `:id`, `{id}`, `[id]` and `<id>` alike, and compares paths
 without regard to the parameter names.
