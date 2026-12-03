@@ -33,6 +33,13 @@ export type Drafted = {
 
 /** A design that describes the code as it is: what `asbuilt diff` finds in the code, drawn as a design. */
 export function draftDesign(input: DraftInput): Drafted {
+  const { design, skipped } = draftItems(input);
+  skipped.push(...drawConnections(design, input.files, input.facts, input.covers));
+  return { design, skipped };
+}
+
+/** A draft's items without its connections, which `drawConnections` draws: its components are all still there. */
+export function draftItems(input: DraftInput): Drafted {
   const skipped: string[] = [];
   const apps = appsOf(input.facts, input.covers);
   const system: SystemFile = {
@@ -98,9 +105,22 @@ export function draftDesign(input: DraftInput): Drafted {
   }
   if (outside.externals !== undefined) system.externals = outside.externals;
   if (outside.datastores !== undefined) system.datastores = outside.datastores;
+  return { design, skipped };
+}
 
-  // Every connection the code shows is drawn, so the diff finds none undrawn.
-  const scan = buildScan(design, input.files, [...input.facts], [...input.covers]);
+/**
+ * Draws every connection the code shows into a drafted design, so the diff finds none undrawn, and drops the components
+ * nothing is drawn in. Returns what the design still lacks or says wrongly: what the draft couldn't hold.
+ */
+export function drawConnections(
+  design: Design,
+  files: readonly string[],
+  facts: readonly Fact[],
+  covers: readonly Coverage[],
+): string[] {
+  const skipped: string[] = [];
+  const { system } = design;
+  const scan = buildScan(design, files, [...facts], [...covers]);
   const known = (ref: string) => resolves(design, ref);
   const drawn = (list: typeof scan.connections, via: boolean): Connection[] =>
     list
@@ -140,11 +160,11 @@ export function draftDesign(input: DraftInput): Drafted {
     if (!known(connection.from) || !known(connection.to)) skipped.push(`${connection.from} ${connection.to}`);
   }
   // What the design still lacks, or says wrongly, is what the draft couldn't hold.
-  const rest = diff(design, buildScan(design, input.files, [...input.facts], [...input.covers]));
+  const rest = diff(design, buildScan(design, files, [...facts], [...covers]));
   for (const item of [...rest.items, ...rest.connections])
     if (item.state === "drift") skipped.push(`drift: ${item.ref}`);
   for (const problem of rest.problems) skipped.push(`problem: ${problem.message}`);
-  return { design, skipped };
+  return skipped;
 }
 
 const byPair = (a: Connection, b: Connection) => compare(`${a.from} ${a.to}`, `${b.from} ${b.to}`);

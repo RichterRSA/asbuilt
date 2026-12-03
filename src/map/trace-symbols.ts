@@ -189,7 +189,10 @@ function traceReachable(
   skipFiles?: ReadonlySet<string>,
 ): ReachableSpan[] {
   const entryInfo = fileInfos.get(entryFile);
-  if (entryInfo === undefined) return [{ file: entryFile, startLine: 1, endLine: MAX_LINE }];
+  // A file this tracer can't read (not JS or TS): the handler's own lines where the fact says where it ends.
+  if (entryInfo === undefined) {
+    return [{ file: entryFile, startLine: endLine === undefined ? 1 : startLine, endLine: endLine ?? MAX_LINE }];
+  }
 
   const entryFn = findEntryFn(entryInfo, handlerName, startLine, endLine);
   const spans: ReachableSpan[] = [];

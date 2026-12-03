@@ -238,10 +238,10 @@ table 70131 "Scratch"
 }`;
     expect(await lines(code, ["data"], tables)).toEqual([
       'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"read"} src/a.al:10',
-      'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"write"} src/a.al:11',
-      'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"delete"} src/a.al:12',
-      'data {"store":{"package":"pkg:generic/microsoft/base-application"},"collection":"Customer","op":"read"} src/a.al:13',
-      'data {"store":{"package":"pkg:generic/microsoft/base-application"},"collection":"Customer","op":"write"} src/a.al:14',
+      'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"write","verb":"update"} src/a.al:11',
+      'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"delete","verb":"delete"} src/a.al:12',
+      'data {"store":{"package":"pkg:generic/microsoft/base-application"},"collection":"Customer","op":"read","fields":{"filter":["Name"]}} src/a.al:13',
+      'data {"store":{"package":"pkg:generic/microsoft/base-application"},"collection":"Customer","op":"write","verb":"insert","fields":{"filter":["Name"]}} src/a.al:14',
       'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"index"} src/t.al:6',
       'data {"store":{"package":"pkg:generic/ember-works/kiln-tracker"},"collection":"Kiln Log","op":"index"} src/t.al:7',
     ]);
@@ -293,12 +293,12 @@ codeunit 70137 "Kiln Plain"
     trigger OnRun() begin Rec.Modify(); end;
 }`;
     expect((await lines(code, ["data"])).map((line) => line.replace(/"store":\{[^}]*\},/, ""))).toEqual([
-      'data {"collection":"Kiln Run","op":"write"} src/a.al:3',
+      'data {"collection":"Kiln Run","op":"write","verb":"update"} src/a.al:3',
       'data {"collection":"Customer","op":"read"} src/a.al:7',
       'data {"collection":"Kiln Run","op":"read"} src/a.al:11',
       'data {"collection":"Kiln Run","op":"write"} src/a.al:11',
-      'data {"collection":"Kiln Run","op":"delete"} src/a.al:12',
-      'data {"collection":"Job Queue Entry","op":"write"} src/a.al:17',
+      'data {"collection":"Kiln Run","op":"delete","verb":"delete"} src/a.al:12',
+      'data {"collection":"Job Queue Entry","op":"write","verb":"update"} src/a.al:17',
     ]);
   });
 
@@ -694,5 +694,22 @@ describe("al: control add-in events", () => {
   it("doesn't report the procedures or events of a controladdin", async () => {
     const code = `controladdin "Map" { event MapReady(); procedure Show(D: JsonArray); }`;
     expect(await actions(code)).toEqual([]);
+  });
+
+  it("emits distinct insert, update, and delete verbs for record operations", async () => {
+    const code = `codeunit 70305 Verbs
+{
+    procedure W()
+    var
+        Log: Record "Kiln Log";
+    begin
+        Log.Insert();
+        Log.Modify();
+        Log.Delete();
+    end;
+}`;
+    const result = await run(code);
+    const data = result.facts.filter((f) => f.fact === "data");
+    expect(data.map((f) => (f.fact === "data" ? f.verb : undefined))).toEqual(["insert", "update", "delete"]);
   });
 });

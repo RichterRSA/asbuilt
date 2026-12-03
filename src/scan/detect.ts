@@ -1,4 +1,5 @@
 import type { Design } from "../design/check.ts";
+import { callEndsInRoute } from "../design/routes.ts";
 import type { Detect } from "../design/schema.ts";
 import type { FactOf } from "../facts/fact.ts";
 
@@ -21,6 +22,11 @@ export function hostOf(literal: string): string | undefined {
   return host;
 }
 
+/** The path of a URL the code has literally: what follows its scheme and host. */
+export function pathOf(literal: string): string {
+  return literal.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, "");
+}
+
 /** Whether a host matches a hint: the same name, or for `*.example.com` any name ending `.example.com`. */
 export function hostMatches(hint: string, host: string): boolean {
   if (hint.startsWith("*.")) return host.endsWith(hint.slice(1));
@@ -35,15 +41,44 @@ export function detectsFact(detect: Detect | undefined, fact: OutboundFact): boo
     const { url } = fact;
     if ("env" in url) return "env" in hint && hint.env === url.env;
     const host = typeof url.literal === "string" ? hostOf(url.literal) : undefined;
-    return host !== undefined && "host" in hint && typeof hint.host === "string" && hostMatches(hint.host, host);
+    // A route hint is matched with its service's routes: see `routedServices`.
+    if (!("host" in hint) || typeof hint.host !== "string" || hint.route === true) return false;
+    return host !== undefined && hostMatches(hint.host, host);
   });
 }
 
 /**
- * What an outbound fact reaches, as references: the externals and other services whose detect hints match it. An
- * outbound URL to a host nothing matches is a provisional external, `external:~host:<host>`.
+ * The services a call reaches by a `route: true` hint: its host matches the hint, and its path ends in one of the
+ * service's routes.
+ */
+function routedServices(design: Design, fact: OutboundFact, from: string): string[] {
+  if (fact.fact !== "http" || !("literal" in fact.url)) return [];
+  const host = hostOf(fact.url.literal);
+  if (host === undefined) return [];
+  const path = pathOf(fact.url.literal);
+  return Object.entries(design.system.services)
+    .filter(([id, service]) => {
+      if (id === from) return false;
+      const hinted = (service.detect ?? []).some(
+        (hint) =>
+          "host" in hint && typeof hint.host === "string" && hint.route === true && hostMatches(hint.host, host),
+      );
+      if (!hinted) return false;
+      return (design.services[id]?.endpoints ?? []).some(
+        (endpoint) => endpoint.route !== undefined && callEndsInRoute(endpoint.route, fact.method, path),
+      );
+    })
+    .map(([id]) => `service:${id}`);
+}
+
+/**
+ * What an outbound fact reaches, as references: the services whose route hints match it, else the externals and other
+ * services whose detect hints match it. An outbound URL to a host nothing matches is a provisional external, `external:~host:<host>`.
  */
 export function targetsOf(design: Design, fact: OutboundFact, from: string): string[] {
+  // A call a route hint matches is the routed service's, though another item's hint names its host too.
+  const routed = routedServices(design, fact, from);
+  if (routed.length > 0) return routed;
   const targets: string[] = [];
   for (const [id, external] of Object.entries(design.system.externals ?? {})) {
     if (detectsFact(external.detect, fact)) targets.push(`external:${id}`);

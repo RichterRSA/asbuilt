@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/system.schema.json
+asbuilt: "0.1"
+system: yard
+about: Where containers stand in a port's yard, and the scans that say what each one is.
+
+repos:
+  yard-planner:
+    primary: true
+  scan-function:
+    path: ../scan-function
+    about: The Function App, in a repo of its own.
+
+services:
+  yard-planner:
+    kind: extension
+    paths: ["**"]
+    repo: yard-planner
+    about: The Business Central extension. Its API page is served on Business Central's own host.
+    detect: [{ host: api.businesscentral.dynamics.com, route: true }]
+  scan-function:
+    kind: function
+    paths: ["**"]
+    repo: scan-function
+    about: Classifies a container from its scan; the extension calls it at the URL in its setup.
+    detect: [{ env: Yard Setup.Scanner Api Url }]
+
+externals:
+  business-central:
+    name: Microsoft Dynamics 365 Business Central
+    detect: [{ host: api.businesscentral.dynamics.com }]
+
+datastores:
+  yard-planner-tables:
+    kind: relational
+    in: external:business-central
+    detect: [{ package: pkg:generic/harbourline/yard-planner }]
+    collections:
+      Container: {}
+      Yard Setup: {}
+
+connections:
+  - { from: service:scan-function, to: external:business-central, via: http }
+  - { from: service:scan-function, to: service:yard-planner, via: http }
+  - { from: service:yard-planner, to: datastore:yard-planner-tables, via: driver }
+  - { from: service:yard-planner, to: service:scan-function, via: http }

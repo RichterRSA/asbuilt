@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/service.schema.json
+components:
+  main: { paths: ["*"] }
+
+endpoints:
+  - { route: GET /api/health, component: main, auth: none }
+  - { route: POST /api/ClassifyScan, component: main, auth: key }
+
+connections:
+  - { from: component:scan-function/main, to: external:business-central }
+  - { from: component:scan-function/main, to: service:yard-planner }

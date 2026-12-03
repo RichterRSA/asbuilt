@@ -225,7 +225,9 @@ function* registrations(sources: readonly Parsed[], prefix: string | undefined, 
         const name = fieldOf(callee ?? decorator, "attribute")?.text();
         if (call === undefined || receiver === undefined || name === undefined) continue;
         level = receiver.kind === "app" ? receiver.level : appLevel;
-        decorators.push(decoratorOf(parsed, consts, call, name, { file: parsed.file, line: lineOf(decorator) }));
+        // The fact spans the function it decorates, so a viewer can tell its code from the next function's.
+        const at = { file: parsed.file, line: lineOf(decorator), endLine: statement.range().end.line + 1 };
+        decorators.push(decoratorOf(parsed, consts, call, name, at));
       }
       yield* functionFacts(parsed, consts, decorators, level, prefix, handler, warnings);
     }

@@ -71,10 +71,22 @@ describe("the map command", () => {
   it("rejects --out on non-map commands and missing designs", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
     expect(await main(["diff", SHOP, "--out", "foo.html"])).toBe(2);
-    expect(error.mock.calls.flat().join("\n")).toContain("--diff, --design-only and --out go with map.");
+    expect(error.mock.calls.flat().join("\n")).toContain("--diff, --design-only, --depth and --out go with map.");
+
+    error.mockClear();
+    expect(await main(["map", SHOP, "--depth", "0"])).toBe(2);
+    expect(error.mock.calls.flat().join("\n")).toContain("--depth 0: must be a positive integer.");
 
     error.mockClear();
     expect(await main(["map", SHOP, "--design", join(SHOP, "no-design")])).toBe(2);
     expect(error.mock.calls.flat().join("\n")).toContain("system.yaml is missing.");
+  });
+
+  it("refuses an option it doesn't know, or one without its value, with the usage", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await main(["scan", SHOP, "--bogus"])).toBe(2);
+    expect(error.mock.calls.flat().join("\n")).toContain("Unknown option '--bogus'");
+    expect(error.mock.calls.flat().join("\n")).toContain("Usage: asbuilt");
+    expect(await main(["scan", SHOP, "--design"])).toBe(2);
   });
 });

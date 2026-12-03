@@ -25,6 +25,10 @@
           "primary": {
             "type": "boolean"
           },
+          "path": {
+            "type": "string",
+            "minLength": 1
+          },
           "url": {
             "type": "string"
           },
@@ -129,6 +133,10 @@
                     "host": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "route": {
+                      "type": "boolean",
+                      "const": true
                     }
                   },
                   "required": [
@@ -210,6 +218,10 @@
                     "host": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "route": {
+                      "type": "boolean",
+                      "const": true
                     }
                   },
                   "required": [
@@ -303,6 +315,10 @@
                     "host": {
                       "type": "string",
                       "minLength": 1
+                    },
+                    "route": {
+                      "type": "boolean",
+                      "const": true
                     }
                   },
                   "required": [

@@ -2,3 +2,4 @@
 # (needs tree-sitter-cli) on other platforms.
 allowBuilds:
   "@ast-grep/lang-python": false
+  esbuild: true

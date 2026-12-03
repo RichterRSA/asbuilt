@@ -2,7 +2,7 @@ import type { Design } from "../design/check.ts";
 import type { MapTableSchema } from "./db-schema.ts";
 import type { MapTableImpact } from "./flows.ts";
 import type { MapCollection, MapEdge, MapNode, MapView } from "./model.ts";
-import { buildBoundaryNode, type DiffIndex, makeEdge, makeNode } from "./model-helpers.ts";
+import { buildBoundaryNode, collectionLabel, type DiffIndex, makeEdge, makeNode } from "./model-helpers.ts";
 
 /** Builds a focused datastore view: ER diagram when schemas exist, or collections + component callers. */
 export function buildDatastoreView(
@@ -45,9 +45,7 @@ export function buildDatastoreView(
         makeNode({
           ref: col.ref,
           kind: "table",
-          label: col.name,
-          sublabel: col.ops,
-          about: col.about,
+          ...collectionLabel(col.name, col.ops, col.about),
           diffItem: index.items.get(col.ref),
         }),
       );
@@ -91,9 +89,7 @@ export function buildDatastoreView(
         makeNode({
           ref: col.ref,
           kind: "collection",
-          label: col.name,
-          sublabel: col.ops ?? "collection",
-          about: col.about,
+          ...collectionLabel(col.name, col.ops ?? "collection", col.about),
           diffItem: index.items.get(col.ref),
         }),
       );

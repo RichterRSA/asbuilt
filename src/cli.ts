@@ -1,23 +1,20 @@
 #!/usr/bin/env node
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { type Located, loadDesign } from "./design/load.ts";
 import { acceptRenames } from "./design/rename.ts";
 import { ExtractorFailed } from "./extract/program.ts";
 import { GitFailed } from "./git.ts";
 import { initCommand } from "./init/command.ts";
-import { readRepoSchemas } from "./map/db-schema.ts";
-import { renderMap } from "./map/render.ts";
-import { buildSymbolTracer } from "./map/trace-symbols.ts";
+import { mapCommand } from "./map/command.ts";
 import { checkAgainst, failsCheck, failsDiff } from "./scan/base.ts";
 import type { Change } from "./scan/change.ts";
 import { type Diff, type DiffItem, diff, type State } from "./scan/diff.ts";
 import type { Rename } from "./scan/renames.ts";
+import { checkouts, otherRepos } from "./scan/repos.ts";
 import { extractorsFor, extractRepo, scanRepo } from "./scan/run.ts";
-import { buildScan } from "./scan/scan.ts";
 
-const USAGE = `Usage: asbuilt <command> [repo] [--design <dir>] [--json] [--all] [--no-programs]
+const USAGE = `Usage: asbuilt <command> [repo] [--design <dir>] [--repo <id>=<dir>] [--json] [--all] [--no-programs]
 
   facts   the facts the extractors find, as JSON Lines
   scan    the scan: what the code does, in the design's terms, as JSON
@@ -29,30 +26,54 @@ const USAGE = `Usage: asbuilt <command> [repo] [--design <dir>] [--json] [--all]
           removes designed code. --markdown writes the report for a pull request or CI summary.
   rename --base <ref>
           writes the likely renames since <ref> into the design: new triggers, old ids kept.
-  init [--add]
+  init [repo...] [--add]
           drafts a design from the code, so \`diff\` of it finds no drift; with --add, adds what a design lacks
           to the one that is there, and changes nothing in it. Without --add, the folder must not have a design.
-  map [--diff] [--design-only] [--out <file>]
+          Several repos make one design, in the first: each service in its repo, the calls between them drawn.
+  map [--diff] [--design-only] [--depth <n>] [--out <file>]
           renders an interactive HTML architecture map; traces flows/domains unless --design-only.
 
 repo defaults to the current folder. --design is a folder from the current one, and defaults to
 <repo>/docs/design; with --base it must be inside the repository. The extractor programs
-the design declares run too; --no-programs leaves them out.`;
+the design declares run too; --no-programs leaves them out. The design's other repos are read
+from their \`path\`; --repo <id>=<dir> (from the current folder) says where one is instead. A repo
+with neither is left unchecked.`;
 
 type Values = {
   design?: string | undefined;
   json?: boolean | undefined;
   markdown?: boolean | undefined;
   programs: boolean;
+  repos: Record<string, string>;
 };
+
+/** The folders `--repo <id>=<dir>` gives, by repo id, from the current folder; or what is wrong with one. */
+function repoFolders(given: readonly string[]): Record<string, string> | string {
+  const folders: Record<string, string> = {};
+  for (const pair of given) {
+    const equals = pair.indexOf("=");
+    const id = pair.slice(0, Math.max(equals, 0));
+    if (equals < 1 || equals === pair.length - 1) return `--repo ${pair}: write it <id>=<dir>.`;
+    if (Object.hasOwn(folders, id)) return `--repo ${id} is given twice.`;
+    folders[id] = resolve(pair.slice(equals + 1));
+  }
+  return folders;
+}
 
 export async function main(argv: string[]): Promise<number> {
   try {
     return await command(argv);
   } catch (error) {
-    if (!(error instanceof ExtractorFailed)) throw error;
-    console.error(error.message);
-    return 2;
+    if (error instanceof ExtractorFailed) {
+      console.error(error.message);
+      return 2;
+    }
+    // parseArgs refuses an option it doesn't know, or one missing its value.
+    if (error instanceof TypeError && "code" in error && String(error.code).startsWith("ERR_PARSE_ARGS_")) {
+      console.error(`${error.message}\n\n${USAGE}`);
+      return 2;
+    }
+    throw error;
   }
 }
 
@@ -71,11 +92,13 @@ async function command(argv: string[]): Promise<number> {
       add: { type: "boolean" },
       diff: { type: "boolean" },
       "design-only": { type: "boolean" },
+      depth: { type: "string" },
       out: { type: "string" },
+      repo: { type: "string", multiple: true },
       help: { type: "boolean" },
     },
   });
-  const [command, repo = "."] = positionals;
+  const [command, repo = ".", ...more] = positionals;
   if (values.help === true || command === undefined) {
     console.log(USAGE);
     return command === undefined && values.help !== true ? 2 : 0;
@@ -98,13 +121,35 @@ async function command(argv: string[]): Promise<number> {
     for (const fact of facts) console.log(JSON.stringify(fact));
     return 0;
   }
-  if (command === "init") return initCommand(root, designDir, values.add === true, { programs: values.programs });
+  const given = repoFolders(values.repo ?? []);
+  if (typeof given === "string") {
+    console.error(`${given}\n\n${USAGE}`);
+    return 2;
+  }
+  if (command === "init") {
+    const roots = [root, ...more.map((other) => resolve(other))];
+    if (roots.length > 1 && (values.add === true || values.repo !== undefined)) {
+      console.error(`init of several repos drafts a new design: --add and --repo take one.\n\n${USAGE}`);
+      return 2;
+    }
+    return initCommand(roots, designDir, values.add === true, { programs: values.programs, repos: given });
+  }
+  if (more.length > 0) {
+    console.error(`${command} takes one repo; the design names the others.\n\n${USAGE}`);
+    return 2;
+  }
   if (values.add === true) {
     console.error(`--add goes with init.\n\n${USAGE}`);
     return 2;
   }
-  if ((values.diff === true || values.out !== undefined || values["design-only"] === true) && command !== "map") {
-    console.error(`--diff, --design-only and --out go with map.\n\n${USAGE}`);
+  if (
+    (values.diff === true ||
+      values.out !== undefined ||
+      values["design-only"] === true ||
+      values.depth !== undefined) &&
+    command !== "map"
+  ) {
+    console.error(`--diff, --design-only, --depth and --out go with map.\n\n${USAGE}`);
     return 2;
   }
   if (!["scan", "diff", "check", "rename", "map"].includes(command)) {
@@ -126,45 +171,43 @@ async function command(argv: string[]): Promise<number> {
       console.error(`With --base, the design must be inside the repository: ${designDir} isn't in ${root}.`);
       return 2;
     }
-    return checkBase(root, values.base, { ...values, design: inRepo }, command === "rename" ? designDir : undefined);
+    // The other repos are as they are now, for the base as for the change.
+    const current = await loadDesign(designDir);
+    const repos = current.ok ? checkouts(root, current.design, given) : {};
+    const options = { ...values, design: inRepo, repos };
+    return checkBase(root, values.base, options, command === "rename" ? designDir : undefined);
   }
   const loaded = await loadDesign(designDir);
   if (!loaded.ok) {
     printProblems(designDir, loaded.problems);
     return 2;
   }
+  const unknown = Object.keys(given).filter((id) => !otherRepos(loaded.design).includes(id));
+  if (unknown.length > 0) {
+    console.error(`--repo ${unknown.join(", ")}: the design has no such other repo to scan.`);
+    return 2;
+  }
   if (command === "map") {
-    const schemas = await readRepoSchemas(root, loaded.design);
-    let html: string;
-    if (values["design-only"] === true) {
-      html = renderMap(loaded.design, { schemas });
-    } else {
-      const extracted = await extractRepo(root, extractorsFor(loaded.design, { programs: values.programs }));
-      for (const warning of extracted.warnings) console.error(warning);
-      const tracer = await buildSymbolTracer(root, extracted.files, extracted.facts);
-      if (values.diff === true) {
-        const scan = buildScan(loaded.design, extracted.files, extracted.facts, extracted.covers);
-        html = renderMap(loaded.design, {
-          diff: diff(loaded.design, scan),
-          scan,
-          facts: extracted.facts,
-          tracer,
-          schemas,
-        });
-      } else {
-        html = renderMap(loaded.design, { facts: extracted.facts, tracer, schemas });
+    let depth: number | undefined;
+    if (values.depth !== undefined) {
+      const parsed = Number(values.depth);
+      if (!/^\d+$/.test(values.depth) || !Number.isInteger(parsed) || parsed < 1) {
+        console.error(`--depth ${values.depth}: must be a positive integer.\n\n${USAGE}`);
+        return 2;
       }
+      depth = parsed;
     }
-    if (values.out !== undefined) {
-      const outPath = resolve(values.out);
-      await mkdir(dirname(outPath), { recursive: true });
-      await writeFile(outPath, html, "utf8");
-    } else {
-      console.log(html);
-    }
+    await mapCommand(root, loaded.design, given, {
+      programs: values.programs,
+      diff: values.diff === true,
+      designOnly: values["design-only"] === true,
+      out: values.out,
+      depth,
+    });
     return 0;
   }
-  const scan = await scanRepo(root, loaded.design, { programs: values.programs });
+  const repos = checkouts(root, loaded.design, given);
+  const scan = await scanRepo(root, loaded.design, { programs: values.programs, repos });
   for (const warning of scan.warnings ?? []) console.error(warning);
   if (command === "scan") {
     console.log(JSON.stringify(scan, null, 2));
@@ -187,7 +230,11 @@ function printProblems(designDir: string, problems: Located[]): void {
 /** `check --base`; with `rename`, the design folder to write the likely renames into. */
 async function checkBase(root: string, ref: string, values: Values, rename: string | undefined): Promise<number> {
   let checked: Awaited<ReturnType<typeof checkAgainst>>;
-  const options = { programs: values.programs, ...(values.design === undefined ? {} : { design: values.design }) };
+  const options = {
+    programs: values.programs,
+    repos: values.repos,
+    ...(values.design === undefined ? {} : { design: values.design }),
+  };
   try {
     checked = await checkAgainst(root, ref, options);
   } catch (error) {

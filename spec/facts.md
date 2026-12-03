@@ -57,7 +57,7 @@ Every fact has:
 | Field | Meaning |
 | --- | --- |
 | `fact` | Its kind (below) |
-| `at` | `{ file, line, endLine? }`: where it is, `file` relative to the root, lines from 1 |
+| `at` | `{ file, line, endLine? }`: where it is, `file` relative to the root, lines from 1. `endLine` is the last line of what the fact is, where it spans several: a handler, an AL action or event subscriber |
 | `by` | The extractor's id; for a program, the core sets it to the id the design gives it |
 
 | Kind | Fields | Example |

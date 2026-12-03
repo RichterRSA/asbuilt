@@ -331,11 +331,11 @@ d = TableClient.from_connection_string(CONN, "Never")
 `;
     expect(await lines(code(body), "data")).toEqual(
       [
-        `data {"store":{${TABLES}},"collection":"${"$"}{TABLE}","op":"write"} m.py:13`,
-        `data {"store":{${TABLES}},"collection":"Items","op":"delete"} m.py:9`,
+        `data {"store":{${TABLES}},"collection":"${"$"}{TABLE}","op":"write","verb":"upsert"} m.py:13`,
+        `data {"store":{${TABLES}},"collection":"Items","op":"delete","verb":"delete"} m.py:9`,
         `data {"store":{${TABLES}},"collection":"Items","op":"read"} m.py:10`,
         `data {"store":{${TABLES}},"collection":"Never"} m.py:14`,
-        `data {"store":{${TABLES}},"collection":"Orders","op":"write"} m.py:6`,
+        `data {"store":{${TABLES}},"collection":"Orders","op":"write","verb":"insert"} m.py:6`,
         `data {"store":{${TABLES}},"collection":"Orders","op":"read"} m.py:7`,
       ].sort(),
     );
@@ -362,7 +362,7 @@ class Store:
         self.client.upsert_entity({})
 `;
     expect(await lines(code(body), "data")).toEqual([
-      `data {"store":{${TABLES}},"collection":"\${LEDGER}","op":"write"} m.py:18`,
+      `data {"store":{${TABLES}},"collection":"\${LEDGER}","op":"write","verb":"upsert"} m.py:18`,
     ]);
   });
 
@@ -381,9 +381,9 @@ for item in container.list_blobs():
     expect(await lines(code(body), "data")).toEqual([
       `data {"store":{${BLOBS}},"collection":"docs","op":"read"} m.py:6`,
       `data {"store":{${BLOBS}},"collection":"docs","op":"read"} m.py:9`,
-      `data {"store":{${BLOBS}},"collection":"docs","op":"write"} m.py:4`,
-      `data {"store":{${BLOBS}},"collection":"other","op":"delete"} m.py:7`,
-      `data {"store":{${BLOBS}},"collection":"third","op":"write"} m.py:8`,
+      `data {"store":{${BLOBS}},"collection":"docs","op":"write","verb":"upload"} m.py:4`,
+      `data {"store":{${BLOBS}},"collection":"other","op":"delete","verb":"delete"} m.py:7`,
+      `data {"store":{${BLOBS}},"collection":"third","op":"write","verb":"upload"} m.py:8`,
     ]);
   });
 

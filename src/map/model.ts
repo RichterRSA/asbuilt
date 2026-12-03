@@ -5,9 +5,10 @@ import type { Evidence, Scan, ScanConnection } from "../scan/scan.ts";
 import { buildDatastoreView } from "./datastore-view.ts";
 import type { MapDatastoreSchema, MapTableField, MapTableSchema } from "./db-schema.ts";
 import { buildDomainView } from "./domain-view.ts";
-import { type MapFlow, type MapTableImpact, traceFlows } from "./flows.ts";
+import { type MapFlow, type MapTableImpact, type TraceOptions, traceFlows } from "./flows.ts";
 import {
   collectDatastoreCollections,
+  collectRoutesByService,
   collectServiceEndpoints,
   countStates,
   type DiffIndex,
@@ -16,6 +17,7 @@ import {
   makeNode,
 } from "./model-helpers.ts";
 import { buildServiceView } from "./service-view.ts";
+import type { CodeGraph } from "./trace-graph.ts";
 import type { SymbolTracer } from "./trace-symbols.ts";
 
 export type MapNodeKind = "service" | "datastore" | "external" | "component" | "collection" | "table" | "domain";
@@ -57,6 +59,7 @@ export type MapNode = {
   kind: MapNodeKind;
   label: string;
   sublabel?: string;
+  repo?: string;
   role?: string;
   boundary?: boolean;
   drillable?: boolean;
@@ -76,6 +79,9 @@ export type MapNode = {
   height: number;
 };
 
+export type MapPoint = { x: number; y: number };
+export type MapGroup = { id: string; label: string; x: number; y: number; width: number; height: number };
+
 export type MapEdge = {
   id: string;
   from: string;
@@ -91,6 +97,8 @@ export type MapEdge = {
   fromField?: string;
   toField?: string;
   hub?: boolean;
+  points?: MapPoint[];
+  labelPos?: MapPoint;
 };
 
 export type MapView = {
@@ -99,6 +107,7 @@ export type MapView = {
   subtitle?: string;
   nodes: MapNode[];
   edges: MapEdge[];
+  groups?: MapGroup[];
 };
 
 export type MapData = {
@@ -122,23 +131,27 @@ export type MapBuildOptions = {
   scan?: Scan | undefined;
   facts?: readonly Fact[] | undefined;
   tracer?: SymbolTracer | undefined;
+  /** The call graph of code the tracer doesn't read: Python, AL. */
+  graph?: CodeGraph | undefined;
   schemas?: Record<string, MapDatastoreSchema | MapTableSchema[]> | undefined;
+  trace?: TraceOptions | undefined;
 };
 
-function normalizeOptions(diffOrOptions?: Diff | MapBuildOptions): MapBuildOptions {
-  if (diffOrOptions === undefined) return {};
-  if ("items" in diffOrOptions) return { diff: diffOrOptions };
-  return diffOrOptions;
+function addDiffCounts(counts: MapNodeCounts, items: readonly { state?: State }[]): void {
+  const drift = items.filter((i) => i.state === "drift").length;
+  const planned = items.filter((i) => i.state === "planned").length;
+  if (drift > 0) counts.drift = drift;
+  if (planned > 0) counts.planned = planned;
 }
 
 function normalizeSchema(entry: MapDatastoreSchema | MapTableSchema[] | undefined): MapDatastoreSchema | undefined {
-  if (entry === undefined) return undefined;
-  return Array.isArray(entry) ? { tables: entry } : entry;
+  return entry === undefined ? undefined : Array.isArray(entry) ? { tables: entry } : entry;
 }
 
 /** Builds the serializable system, domain, service, and datastore graph views from a design & optional code data. */
 export function buildMapData(design: Design, diffOrOptions?: Diff | MapBuildOptions): MapData {
-  const opts = normalizeOptions(diffOrOptions);
+  const opts: MapBuildOptions =
+    diffOrOptions === undefined ? {} : "items" in diffOrOptions ? { diff: diffOrOptions } : diffOrOptions;
   const diffResult = opts.diff;
   const index: DiffIndex = {
     items: new Map((diffResult?.items ?? []).map((item) => [item.ref, item])),
@@ -149,7 +162,8 @@ export function buildMapData(design: Design, diffOrOptions?: Diff | MapBuildOpti
     scanConns.set(`${c.from} ${c.to}`, c);
   }
 
-  const traced = opts.facts !== undefined ? traceFlows(design, opts.facts, opts.tracer) : undefined;
+  const traced =
+    opts.facts !== undefined ? traceFlows(design, opts.facts, opts.tracer, opts.graph, opts.trace) : undefined;
   const routesByService = collectRoutesByService(design);
   const datastoreViews: Record<string, MapView> = {};
   const allEnums: Record<string, string[]> = {};
@@ -203,15 +217,6 @@ export function buildMapData(design: Design, diffOrOptions?: Diff | MapBuildOpti
   return data;
 }
 
-function collectRoutesByService(design: Design): Map<string, string[]> {
-  const map = new Map<string, string[]>();
-  for (const [id, file] of Object.entries(design.services)) {
-    const routes = (file.endpoints ?? []).map((ep) => ep.route).filter((r): r is string => r !== undefined);
-    if (routes.length > 0) map.set(`service:${id}`, routes);
-  }
-  return map;
-}
-
 function buildSystemView(
   design: Design,
   diffResult: Diff | undefined,
@@ -227,6 +232,13 @@ function buildSystemView(
   const edges: MapEdge[] = [];
   const nodeRefs = new Set<string>();
 
+  const primaryRepoId = Object.entries(design.system.repos ?? {}).find(([, r]) => r.primary === true)?.[0];
+  const serviceRepos = new Map<string, string>();
+  for (const [id, service] of Object.entries(design.system.services)) {
+    const repo = service.repo ?? primaryRepoId;
+    if (repo !== undefined) serviceRepos.set(`service:${id}`, repo);
+  }
+
   for (const [id, service] of Object.entries(design.system.services)) {
     const ref = `service:${id}`;
     const serviceFile = design.services[id];
@@ -240,14 +252,10 @@ function buildSystemView(
     if (componentKeys.length > 0) counts.components = componentKeys.length;
     if (endpoints.length > 0) counts.endpoints = endpoints.length;
     if (diffResult !== undefined) {
-      const innerItems = [
+      addDiffCounts(counts, [
         ...componentKeys.map((c) => index.items.get(`component:${id}/${c}`)).filter((i) => i !== undefined),
         ...endpoints,
-      ];
-      const driftCount = innerItems.filter((i) => i.state === "drift").length;
-      const plannedCount = innerItems.filter((i) => i.state === "planned").length;
-      if (driftCount > 0) counts.drift = driftCount;
-      if (plannedCount > 0) counts.planned = plannedCount;
+      ]);
     }
 
     nodes.push(
@@ -256,6 +264,7 @@ function buildSystemView(
         kind: "service",
         label: service.name ?? id,
         sublabel: service.kind,
+        repo: serviceRepos.get(ref),
         role: service.kind,
         drillable,
         about: service.about,
@@ -269,6 +278,7 @@ function buildSystemView(
     nodeRefs.add(ref);
   }
 
+  const datastoreRepos = new Map<string, string>();
   for (const [id, datastore] of Object.entries(design.system.datastores ?? {})) {
     const ref = `datastore:${id}`;
     const collections = collectDatastoreCollections(id, datastore.collections, diffResult, index);
@@ -279,24 +289,28 @@ function buildSystemView(
     const uniqueNames = new Set([...collections.map((c) => c.name), ...(storeTables ?? []).map((t) => t.table)]);
     const counts: MapNodeCounts = {};
     if (uniqueNames.size > 0) counts.collections = uniqueNames.size;
-    if (diffResult !== undefined) {
-      const driftCount = collections.filter((c) => c.state === "drift").length;
-      const plannedCount = collections.filter((c) => c.state === "planned").length;
-      if (driftCount > 0) counts.drift = driftCount;
-      if (plannedCount > 0) counts.planned = plannedCount;
-    }
+    if (diffResult !== undefined) addDiffCounts(counts, collections);
 
     if (drillable) {
       datastoreViews[id] = buildDatastoreView(id, design, collections, storeTables, index, tableImpact);
     }
 
     const engine = datastore.engine ?? dsSchema?.provider;
+    const dsRepos = new Set(
+      (design.system.connections ?? [])
+        .filter((c) => c.to === ref)
+        .map((c) => serviceRepos.get(c.from))
+        .filter((r): r is string => r !== undefined),
+    );
+    const dsRepo = dsRepos.size === 1 ? [...dsRepos][0] : undefined;
+    if (dsRepo !== undefined) datastoreRepos.set(ref, dsRepo);
     nodes.push(
       makeNode({
         ref,
         kind: "datastore",
         label: id,
         sublabel: engine !== undefined ? `${datastore.kind} · ${engine}` : datastore.kind,
+        repo: dsRepo,
         role: datastore.kind,
         drillable,
         about: datastore.about,
@@ -311,12 +325,20 @@ function buildSystemView(
 
   for (const [id, external] of Object.entries(design.system.externals ?? {})) {
     const ref = `external:${id}`;
+    const extRepos = new Set(
+      Object.entries(design.system.datastores ?? {})
+        .filter(([, ds]) => ds.in === ref)
+        .map(([dsId]) => datastoreRepos.get(`datastore:${dsId}`))
+        .filter((r): r is string => r !== undefined),
+    );
+    const extRepo = extRepos.size === 1 ? [...extRepos][0] : undefined;
     nodes.push(
       makeNode({
         ref,
         kind: "external",
         label: external.name ?? id,
         sublabel: "external",
+        repo: extRepo,
         about: external.about,
         detect: formatDetect(external.detect),
         diffItem: index.items.get(ref),
@@ -327,15 +349,14 @@ function buildSystemView(
 
   for (const item of diffResult?.items ?? []) {
     if (item.state !== "drift") continue;
-    if (item.ref.startsWith("datastore:~")) {
-      const id = item.ref.slice("datastore:".length);
-      nodes.push(makeNode({ ref: item.ref, kind: "datastore", label: id, sublabel: "datastore", diffItem: item }));
-      nodeRefs.add(item.ref);
-    } else if (item.ref.startsWith("external:~")) {
-      const id = item.ref.slice("external:".length);
-      nodes.push(makeNode({ ref: item.ref, kind: "external", label: id, sublabel: "external", diffItem: item }));
-      nodeRefs.add(item.ref);
-    }
+    const isDs = item.ref.startsWith("datastore:~");
+    const isExt = !isDs && item.ref.startsWith("external:~");
+    if (!isDs && !isExt) continue;
+    const kind = isDs ? "datastore" : "external";
+    nodes.push(
+      makeNode({ ref: item.ref, kind, label: item.ref.slice(kind.length + 1), sublabel: kind, diffItem: item }),
+    );
+    nodeRefs.add(item.ref);
   }
 
   const edgeKeys = new Set<string>();

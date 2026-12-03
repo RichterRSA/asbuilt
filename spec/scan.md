@@ -20,6 +20,8 @@ A **scan** is what the code does, in the same shape as the design. The core buil
    makes, with `-2`, `-3` added if a designed endpoint or another trigger has it already.
 3. **Targets.** Each `package`, `http`, `env` and `data` fact is resolved to what it reaches, using the design's
    detect hints and collection names:
+   - for an `http` fact with a literal URL, the services whose `route: true` hints match it (its host, and a path
+     ending in one of the service's designed routes), and nothing else;
    - an external, or another service, whose `detect` matches: `package` by its package URL, `http` by its URL's host
      or the environment variable it is built from, `env` by its name;
    - for `data`, the datastore that matches `store`, then the collection whose name matches;
@@ -40,6 +42,23 @@ A **scan** is what the code does, in the same shape as the design. The core buil
    for a Next.js app there), and for `data`, which client (`pkg:npm/@prisma/client`). A designed item is only missing
    from the code if something looked for it; otherwise it is **unchecked**. Without this, a design whose externals no
    extractor can see yet would be all "planned", and the real gaps would drown.
+
+## Several repos
+
+A design whose `repos` name more than the primary repo is scanned across them, as one system. Each other repo without
+`scan: false` is read from its checkout: the folder given for it (`--repo <id>=<dir>`, or `repos` for `checkRepo`),
+else its `path` from the primary repo's root. Its files, facts and coverage are named under `<id>:`
+(`scan-function:function_app.py`), in the scan and in the evidence the diff shows, and a service's `paths` and
+components match only the files of its own repo; `ignore` matches in every repo. The built-in extractors run in every
+repo, the design's extractor programs only in the primary one, whose code they are.
+
+A repo with no checkout (none given, and no `path`, or no folder there) isn't read: the scan lists it in `absent`,
+with a warning for a folder that isn't there. Its services, their components, endpoints and connections are
+**unchecked**, and so is an external, datastore or collection that only its services connect to in the design. So a
+check in one repo of a system still passes or fails on what that repo can show.
+
+`checkRepo` reads other repos only from the folders it is given: a design read as untrusted can't make it read a folder
+outside the repository.
 
 ## The scan's shape
 
@@ -78,8 +97,9 @@ A **scan** is what the code does, in the same shape as the design. The core buil
 `evidence` entries are `{ file, line, by }`, and `covers` entries name their extractor in `by` too. `handlers` are the
 names of the functions handling an endpoint, where the code names them. An endpoint may also have `source`, for a topic,
 and `stated`: each value the code states for `auth` or `once`, at the first place it does (`{ field, value, at }`).
-`checked` lists the kinds of fact some extractor looked for in the service's files. A scan may also have `warnings`, for
-people: what an extractor reported that this version of asbuilt couldn't use.
+`checked` lists the kinds of fact some extractor looked for in the service's files. A scan may also have `absent`, the
+other repos it didn't read (see [Several repos](#several-repos)), and `warnings`, for people: what an extractor
+reported that this version of asbuilt couldn't use, or a repo's checkout that isn't there.
 
 Endpoints found in the code take the id of the designed endpoint their match key matches, or the id their trigger makes
 (see [design.md](design.md#ids-and-references)). Only targets the design doesn't know, which have no name to make an
@@ -134,9 +154,41 @@ asbuilt check [repo] --base <ref> [--markdown]
                                           what the work since <ref> moved; exits 1 when it adds drift or a
                                           problem, or removes designed code
 asbuilt rename [repo] --base <ref>        writes the likely renames since <ref> into the design
-asbuilt init  [repo] [--design <dir>] [--add]
-                                          drafts a design (see init.md); --add adds the drift to one
+asbuilt init  [repo...] [--design <dir>] [--add]
+                                          drafts a design (see init.md), of one repo or several;
+                                          --add adds the drift to one
 ```
+
+`scan`, `diff`, `check`, `rename` and `init --add` read the design's other repos (see [Several repos](#several-repos)),
+each from its `path` unless `--repo <id>=<dir>` (from the current folder, and repeatable) says where it is; a `--repo`
+for a repo the design doesn't scan exits 2. With `--base`, the other repos are read as they are, for the base as for
+the head. `map --diff` shows the diff across the repos too, and `map` traces the flows of every repo it reads: JavaScript and
+TypeScript through their symbols, Python and AL through a call graph of the calls whose target the code makes plain.
+
+## Processes and folding
+
+`asbuilt map` traces each endpoint's flow from its own entry handler, following intra-repo calls up to a configurable
+depth (default `4`, `--depth <n>` on `map`) with cycle detection. A flow's tables and externals come only from the
+functions reachable from that handler. Event subscribers start a flow (`source: "event"`) rather than appearing as
+tables.
+
+Each step in a flow's timeline has a kind (`guard`, `validate`, `db`, `external`, `ui`, `call`) and a deterministic
+label built from the operation, target, and known fields (`Read X by F`, `Update X (F1, F2)`, `Stop unless ...`,
+`Require ...`, `Open ...`). Outbound `external` calls whose URL path matches a scanned route in another service are
+stitched to that route flow (`METHOD /path`), while runtime-constructed URLs are marked dynamic.
+
+After all flows are traced, a deterministic folding pass collapses recurring plumbing into expandable `children` without
+deleting any step:
+
+- **`shared`:** a sub-process called by at least 4 distinct flows (or at least 25% of a service's flows) is folded with
+  its caller count (`shared · N flows`), provided its subtree contains no writes or deletes (writes are never hidden).
+- **`prep`:** a read-only `call` subtree with no writes, deletes, guards, externals, or UI opens is folded, and
+  adjacent prep/read steps are grouped.
+- **`absorbed`:** a wrapper `call` whose sole boundary effect is a single `external` call surfaces that call and nests
+  its prep/auth helpers underneath it.
+
+In the HTML viewer, folded steps render collapsed by default (`▸`) and expand inline on click or via the
+**Summary / Full trace** toggle.
 
 `repo` defaults to the current folder. `--design` names a folder from the current one (not from `repo`), and defaults
 to `<repo>/docs/design`; a design's problems are shown at their files' paths from the current folder. With `--base`,

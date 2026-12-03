@@ -6,6 +6,7 @@ import type { Coverage, Store } from "../extract/extractor.ts";
 import type { DataOp, Fact, FactKind, FactOf } from "../facts/fact.ts";
 import { targetsOf } from "./detect.ts";
 import { type Place, placement } from "./place.ts";
+import { covered, repoSplitter } from "./repos.ts";
 
 /** Where a fact was seen, so a viewer can open the line. */
 export type Evidence = { file: string; line: number; by: string };
@@ -62,6 +63,8 @@ export type Scan = {
   covers: Coverage[];
   conflicts: { file: string; services: string[] }[];
   summary: { files: number; facts: number; outside: number };
+  /** Repos of the design this scan didn't read, having no checkout of them: their services are unchecked. */
+  absent?: string[];
   /** For people: what an extractor reported that this version couldn't use. */
   warnings?: string[];
 };
@@ -69,6 +72,7 @@ export type Scan = {
 /** Builds a scan from the facts of a repository's files, placed and named by the design. */
 export function buildScan(design: Design, files: readonly string[], facts: Fact[], covers: Coverage[]): Scan {
   const { place, conflicts } = placement(design);
+  const split = repoSplitter(design);
   const services: Record<string, ScanService> = {};
   for (const id of Object.keys(design.system.services)) {
     services[id] = { files: 0, components: {}, endpoints: {}, checked: [] };
@@ -84,7 +88,7 @@ export function buildScan(design: Design, files: readonly string[], facts: Fact[
       service.components[where.component] = component;
     }
     for (const cover of covers) {
-      if (file.startsWith(cover.root) && !service.checked.includes(cover.kind)) service.checked.push(cover.kind);
+      if (covered(split, cover, file) && !service.checked.includes(cover.kind)) service.checked.push(cover.kind);
     }
   }
 
@@ -189,7 +193,7 @@ function formatHttpCall(fact: FactOf<"http">): string {
  * when the fact names a client, a provisional one for it. A topic nothing names, from no client, reaches nothing, as a
  * package nothing names does.
  */
-function queuesFor(design: Design, fact: FactOf<"publish" | "subscribe">): string[] {
+export function queuesFor(design: Design, fact: FactOf<"publish" | "subscribe">): string[] {
   const store = fact.store;
   const designed = Object.entries(design.system.datastores ?? {});
   const owner = store === undefined ? undefined : designed.find(([, datastore]) => detects(datastore.detect, store));
@@ -205,7 +209,7 @@ function queuesFor(design: Design, fact: FactOf<"publish" | "subscribe">): strin
 const QUEUE_SOURCES: readonly string[] = ["queue", "pubsub", "stream"];
 
 /** The datastore a client belongs to, by the design's detect hints, or a provisional `~` id. */
-function datastoreFor(design: Design, store: Store): string {
+export function datastoreFor(design: Design, store: Store): string {
   for (const [id, datastore] of Object.entries(design.system.datastores ?? {})) {
     if (detects(datastore.detect, store)) return id;
   }

@@ -38,7 +38,8 @@ export { CoverageLine, FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind, OutputLi
 export { guardedReader, MAX_FILE_BYTES, NotReadable } from "./files.ts";
 export { type Added, addDrift } from "./init/add.ts";
 export { type Drafted, type DraftInput, draftDesign } from "./init/draft.ts";
-export { draftRepo, initRepo, type Written } from "./init/run.ts";
+export { draftRepo, draftRepos, initRepo, initRepos, type Written } from "./init/run.ts";
+export { serviceYaml, systemYaml, writeDesign } from "./init/write.ts";
 export {
   type MapDatastoreSchema,
   type MapTableField,
@@ -47,7 +48,6 @@ export {
   readRepoSchemas,
 } from "./map/db-schema.ts";
 export {
-  domainOf,
   type MapFlow,
   type MapFlowTable,
   type MapTableImpact,
@@ -55,6 +55,7 @@ export {
   traceFlows,
 } from "./map/flows.ts";
 export { layoutView } from "./map/layout.ts";
+export { layoutElkView } from "./map/layout-elk.ts";
 export {
   buildMapData,
   type MapBuildOptions,
@@ -67,13 +68,15 @@ export {
   type MapNodeKind,
   type MapView,
 } from "./map/model.ts";
-export { renderMap } from "./map/render.ts";
+export { renderMap, renderMapAsync } from "./map/render.ts";
+export { domainOf } from "./map/stitch.ts";
 export type { MapFlowStep, MapFlowStepKind } from "./map/trace-steps.ts";
 export { buildSymbolTracer, type ReachableSpan, type SymbolTracer } from "./map/trace-symbols.ts";
 export { type BaseChecked, checkAgainst, failsCheck, failsDiff } from "./scan/base.ts";
 export { type Change, compareDiffs, unchanged } from "./scan/change.ts";
 export { type Diff, type DiffItem, type DiffProblem, diff, type FoundEndpoint, type State } from "./scan/diff.ts";
 export { likelyRenames, type Rename } from "./scan/renames.ts";
+export { checkouts, otherRepos, primaryRepo } from "./scan/repos.ts";
 export {
   BUILT_INS,
   type Checked,
@@ -82,6 +85,7 @@ export {
   type ExtractOptions,
   extractorsFor,
   extractRepo,
+  extractRepos,
   scanRepo,
 } from "./scan/run.ts";
 export { buildScan, type Evidence, matchEndpoint, type Scan, type ScanEndpoint, type Trigger } from "./scan/scan.ts";

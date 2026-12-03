@@ -39,7 +39,8 @@ export function diff(design: Design, scan: Scan): Diff {
 
   for (const [id, designed] of Object.entries(design.system.services)) {
     const found = scan.services[id];
-    const scanned = design.system.repos?.[designed.repo ?? ""]?.scan !== false;
+    const repo = designed.repo ?? "";
+    const scanned = design.system.repos?.[repo]?.scan !== false && !(scan.absent ?? []).includes(repo);
     items.push({ ref: `service:${id}`, state: !scanned ? "unchecked" : (found?.files ?? 0) > 0 ? "both" : "planned" });
     const file = design.services[id];
     for (const component of Object.keys(file?.components ?? {})) {
@@ -81,10 +82,29 @@ export function diff(design: Design, scan: Scan): Diff {
     }
   }
 
+  // What only the services of repos the scan didn't read connect to wasn't looked for, nor are their connections.
+  const absent = new Set(scan.absent ?? []);
+  const away = (ref: string) => {
+    if (!ref.startsWith("service:") && !ref.startsWith("component:")) return false;
+    const repo = design.system.services[(ref.split(":")[1] ?? "").split("/")[0] ?? ""]?.repo;
+    return repo !== undefined && absent.has(repo);
+  };
+  const designedConnections = [
+    ...(design.system.connections ?? []),
+    ...Object.values(design.services).flatMap((file) => file.connections ?? []),
+  ];
+  const onlyFromAway = (ref: string) => {
+    if (absent.size === 0) return false;
+    const into = designedConnections.filter(
+      (c) => c.to === ref || c.to.startsWith(`${ref.replace("datastore:", "collection:")}/`),
+    );
+    return into.length > 0 && into.every((connection) => away(connection.from));
+  };
   // A datastore was looked at when its client was read for data, or for messages when it is the queue a message's
   // topic names.
   const storeChecked = (id: string) => {
     const designed = design.system.datastores?.[id];
+    if (onlyFromAway(`datastore:${id}`)) return false;
     return scan.covers.some((cover) => {
       if (cover.kind === "data") return cover.store === undefined || detects(designed?.detect, cover.store);
       if (cover.kind !== "publish" && cover.kind !== "subscribe") return false;
@@ -124,6 +144,7 @@ export function diff(design: Design, scan: Scan): Diff {
   }
   const looked = new Set(scan.covers.map((cover) => cover.kind));
   const externalChecked = (id: string) =>
+    !onlyFromAway(`external:${id}`) &&
     detectKinds(design.system.externals?.[id]?.detect).some((kind) => looked.has(kind));
   // An external with no detect hints that only calls in leaves nothing in the code to find.
   const ends = (design.system.connections ?? []).flatMap((connection) => [connection.from, connection.to]);
@@ -160,6 +181,7 @@ export function diff(design: Design, scan: Scan): Diff {
     return kinds.some((kind) => service?.checked.includes(kind) ?? false);
   };
   const checked = (connection: Connection) => {
+    if (away(connection.from)) return false;
     const [kind, id = ""] = connection.to.split(":");
     const parent = id.split("/")[0] ?? "";
     switch (kind) {

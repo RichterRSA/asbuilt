@@ -2,11 +2,34 @@ import type { Design } from "../design/check.ts";
 import type { DataOp, Fact } from "../facts/fact.ts";
 import { targetsOf } from "../scan/detect.ts";
 import { placement } from "../scan/place.ts";
-import { type KnownFlowTarget, type MapFlowStep, traceEndpointSteps } from "./trace-steps.ts";
+import { datastoreFor, queuesFor } from "../scan/scan.ts";
+import { type FoldOptions, foldFlows } from "./fold.ts";
+import { resolveSettingName } from "./settings.ts";
+import { domainOf, fallbackSpans, formatDbStep, httpEntry, stitchExternals, synthesizeApiPageSteps } from "./stitch.ts";
+
+import {
+  type CodeGraph,
+  DEFAULT_MAX_DEPTH,
+  entryFn,
+  type GraphFn,
+  graphSpans,
+  graphSteps,
+  isTestFile,
+} from "./trace-graph.ts";
+import {
+  formatExtStep,
+  type KnownFlowTarget,
+  type MapFlowStep,
+  type StepExtEntry,
+  spanSteps,
+  traceEndpointSteps,
+} from "./trace-steps.ts";
 import type { ReachableSpan, SymbolTracer } from "./trace-symbols.ts";
 
 export type MapFlowTable = {
   table: string;
+  /** The datastore the table is in, by id: what a viewer opens it in. */
+  store?: string;
   ops: string[];
   reads?: string[];
   writes?: string[];
@@ -19,6 +42,8 @@ export type MapFlow = {
   domain: string;
   trigger: string;
   value: string;
+  /** For a topic: what delivers its messages, as the code says (`event` for an event subscriber). */
+  source?: string;
   file: string;
   line: number;
   modules: string[];
@@ -32,49 +57,40 @@ export type MapTableImpact = { reads: string[]; writes: string[]; deletes: strin
 
 export type TracedFlows = { flows: MapFlow[]; tableImpact: Record<string, MapTableImpact> };
 
-const ASSET_EXT = /\.(?:css|scss|sass|less|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|json)$/i;
+export type TraceOptions = {
+  maxDepth?: number | undefined;
+  fold?: FoldOptions | false | undefined;
+  settings?: ReadonlyMap<string, string> | undefined;
+};
 
-/** Assigns a deterministic domain/feature name to an endpoint based on its route path or file location. */
-export function domainOf(trigger: string, value: string, file: string, knownDomains?: ReadonlySet<string>): string {
-  if (trigger === "route") {
-    const path = value.includes(" ") ? value.slice(value.indexOf(" ") + 1) : value;
-    const segs = path.split("/").filter(Boolean);
-    if (segs[0] === "api") {
-      if ((segs[1] === "admin" || segs[1] === "internal") && segs[2] !== undefined) {
-        return `${segs[1]}/${segs[2]}`;
-      }
-      return segs[1] ?? "api";
-    }
-    const first = segs[0];
-    if (first !== undefined && knownDomains?.has(first) === true) return first;
-    return "pages";
-  }
-  const parts = file.split("/");
-  const srcIdx = parts.indexOf("src");
-  const base = srcIdx >= 0 ? parts.slice(srcIdx + 1) : parts;
-  if ((base[0] === "lib" || base[0] === "app") && base[1] !== undefined && !base[1].includes(".")) {
-    return base[1];
-  }
-  return trigger === "schedule" ? "jobs" : "actions";
-}
+const ASSET_EXT = /\.(?:css|scss|sass|less|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|eot|json)$/i;
 
 type DataEntry = {
   table: string;
+  store?: string | undefined;
   op: DataOp;
+  verb?: string | undefined;
   line: number;
   read?: string[] | undefined;
   write?: string[] | undefined;
   filter?: string[] | undefined;
 };
 
-type ExtEntry = { target: string; line: number };
-
 /** Traces each endpoint's reachable symbols/imports to compute modules, tables with fields, externals, and impact. */
-export function traceFlows(design: Design, facts: readonly Fact[], tracer?: SymbolTracer): TracedFlows {
+export function traceFlows(
+  design: Design,
+  facts: readonly Fact[],
+  tracer?: SymbolTracer,
+  graph?: CodeGraph,
+  options?: TraceOptions,
+): TracedFlows {
+  const maxDepth = options?.maxDepth ?? DEFAULT_MAX_DEPTH;
+  const settings = options?.settings;
   const { place } = placement(design);
   const importsByFile = new Map<string, Set<string>>();
   const dataByFile = new Map<string, DataEntry[]>();
-  const lineHttpExternals = new Map<string, ExtEntry[]>();
+  const publishByFile = new Map<string, DataEntry[]>();
+  const lineHttpExternals = new Map<string, StepExtEntry[]>();
   const filePkgExternals = new Map<string, Set<string>>();
   const actionFiles = new Set<string>();
 
@@ -99,18 +115,28 @@ export function traceFlows(design: Design, facts: readonly Fact[], tracer?: Symb
     } else if (fact.fact === "data") {
       addData(fact.at.file, {
         table: fact.collection,
+        store: datastoreFor(design, fact.store),
         op: fact.op ?? "read",
+        verb: fact.verb,
         line: fact.at.line,
         read: fact.fields?.read,
         write: fact.fields?.write,
         filter: fact.fields?.filter,
       });
-    } else if (fact.fact === "publish" || fact.fact === "subscribe") {
-      addData(fact.at.file, {
-        table: fact.topic,
-        op: fact.fact === "publish" ? "write" : "read",
-        line: fact.at.line,
-      });
+    } else if (fact.fact === "publish") {
+      // A subscription is what starts a flow, not something a flow does; steps draw the queue handoff once.
+      let pubList = publishByFile.get(fact.at.file);
+      if (pubList === undefined) {
+        pubList = [];
+        publishByFile.set(fact.at.file, pubList);
+      }
+      pubList.push({ table: fact.topic, store: queuesFor(design, fact)[0], op: "write", line: fact.at.line });
+      let list = lineHttpExternals.get(fact.at.file);
+      if (list === undefined) {
+        list = [];
+        lineHttpExternals.set(fact.at.file, list);
+      }
+      list.push({ target: `queue:${fact.topic}`, line: fact.at.line, topic: fact.topic });
     } else if (fact.fact === "package" || fact.fact === "http") {
       const where = place(fact.at.file);
       if (where === undefined) continue;
@@ -128,7 +154,7 @@ export function traceFlows(design: Design, facts: readonly Fact[], tracer?: Symb
             list = [];
             lineHttpExternals.set(fact.at.file, list);
           }
-          list.push({ target, line: fact.at.line });
+          list.push(httpEntry(fact, target));
         }
       }
     }
@@ -147,6 +173,7 @@ export function traceFlows(design: Design, facts: readonly Fact[], tracer?: Symb
 
   const seenFlow = new Set<string>();
   const flows: MapFlow[] = [];
+  const graphMeta: { entry: GraphFn; flow: MapFlow }[] = [];
   const flowMeta: { handlerName: string | undefined; endLine: number | undefined; flow: MapFlow }[] = [];
   const impactSets = new Map<string, { reads: Set<string>; writes: Set<string>; deletes: Set<string> }>();
 
@@ -154,7 +181,12 @@ export function traceFlows(design: Design, facts: readonly Fact[], tracer?: Symb
     const where = place(f.at.file);
     if (where === undefined) continue;
     const trigger = f.fact === "subscribe" ? "topic" : f.fact;
-    const value = f.fact === "route" ? `${f.method} ${f.path}` : f.fact === "subscribe" ? f.topic : f.name;
+    const value =
+      f.fact === "route"
+        ? `${f.method} ${f.path}`
+        : f.fact === "subscribe"
+          ? resolveSettingName(f.topic, settings)
+          : f.name;
     const key = `${where.service}\u0000${trigger}\u0000${value}`;
     if (seenFlow.has(key)) continue;
     seenFlow.add(key);
@@ -163,29 +195,59 @@ export function traceFlows(design: Design, facts: readonly Fact[], tracer?: Symb
     const isPage = trigger === "route" && !path.startsWith("/api");
 
     const handlerName = f.fact === "route" ? (f.handler ?? f.method) : f.fact === "action" ? f.name : undefined;
+    // Code the JS tracer can't read is followed through the call graph, where it knows the entry's function.
+    const entry =
+      graph !== undefined && tracer?.getFileInfo(f.at.file) === undefined
+        ? entryFn(graph, f.at.file, f.at.line, f.at.endLine)
+        : undefined;
     const spans: ReachableSpan[] =
-      tracer !== undefined
-        ? tracer.reachableSpans(f.at.file, handlerName, f.at.line, f.at.endLine, isPage ? actionFiles : undefined)
-        : fallbackSpans(f.at.file, f.at.line, f.at.endLine, importsByFile);
+      graph !== undefined && entry !== undefined
+        ? graphSpans(graph, entry, maxDepth)
+        : tracer !== undefined
+          ? tracer.reachableSpans(f.at.file, handlerName, f.at.line, f.at.endLine, isPage ? actionFiles : undefined)
+          : fallbackSpans(f.at.file, f.at.line, f.at.endLine, importsByFile, maxDepth);
 
     const modules = [
-      ...new Set(spans.map((s) => s.file).filter((file) => file !== f.at.file && !ASSET_EXT.test(file))),
+      ...new Set(
+        spans
+          .map((s) => s.file)
+          .filter(
+            (file) => file !== f.at.file && !ASSET_EXT.test(file) && (isTestFile(f.at.file) || !isTestFile(file)),
+          ),
+      ),
     ];
     const tableAcc = new Map<
       string,
-      { ops: Set<DataOp>; reads: Set<string>; writes: Set<string>; filters: Set<string> }
+      {
+        table: string;
+        store: string | undefined;
+        ops: Set<DataOp>;
+        reads: Set<string>;
+        writes: Set<string>;
+        filters: Set<string>;
+      }
     >();
+    const accFor = (table: string, store: string | undefined) => {
+      const resolved = resolveSettingName(table, settings);
+      const key = `${store ?? ""}\u0000${resolved}`;
+      let acc = tableAcc.get(key);
+      if (acc === undefined) {
+        acc = { table: resolved, store, ops: new Set(), reads: new Set(), writes: new Set(), filters: new Set() };
+        tableAcc.set(key, acc);
+      }
+      return acc;
+    };
+    // A topic flow takes its messages from its queue, where the design has one for it.
+    if (f.fact === "subscribe" && f.source !== "event") {
+      for (const store of queuesFor(design, f)) accFor(f.topic, store).ops.add("read");
+    }
     const externals = new Set<string>();
 
     for (const span of spans) {
       if (isPage && span.file !== f.at.file && actionFiles.has(span.file)) continue;
-      for (const d of dataByFile.get(span.file) ?? []) {
+      for (const d of [...(dataByFile.get(span.file) ?? []), ...(publishByFile.get(span.file) ?? [])]) {
         if (d.line < span.startLine || d.line > span.endLine) continue;
-        let acc = tableAcc.get(d.table);
-        if (acc === undefined) {
-          acc = { ops: new Set(), reads: new Set(), writes: new Set(), filters: new Set() };
-          tableAcc.set(d.table, acc);
-        }
+        const acc = accFor(d.table, d.store);
         acc.ops.add(d.op);
         for (const r of d.read ?? []) acc.reads.add(r);
         for (const w of d.write ?? []) acc.writes.add(w);
@@ -197,10 +259,11 @@ export function traceFlows(design: Design, facts: readonly Fact[], tracer?: Symb
       }
     }
 
-    const tables: MapFlowTable[] = [...tableAcc.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([table, acc]) => {
-        const entry: MapFlowTable = { table, ops: [...acc.ops].sort() };
+    const tables: MapFlowTable[] = [...tableAcc.values()]
+      .sort((a, b) => a.table.localeCompare(b.table) || (a.store ?? "").localeCompare(b.store ?? ""))
+      .map((acc) => {
+        const entry: MapFlowTable = { table: acc.table, ops: [...acc.ops].sort() };
+        if (acc.store !== undefined) entry.store = acc.store;
         if (acc.reads.size > 0) entry.reads = [...acc.reads].sort();
         if (acc.writes.size > 0) entry.writes = [...acc.writes].sort();
         if (acc.filters.size > 0) entry.filters = [...acc.filters].sort();
@@ -221,9 +284,10 @@ export function traceFlows(design: Design, facts: readonly Fact[], tracer?: Symb
     const flow: MapFlow = {
       id: `f${flows.length}`,
       service: where.service,
-      domain: domainOf(trigger, value, f.at.file, knownDomains),
+      domain: domainOf(trigger, value, f.at.file, knownDomains, f.fact === "subscribe" ? f.source : undefined),
       trigger,
       value,
+      ...(f.fact === "subscribe" && f.source !== undefined ? { source: f.source } : {}),
       file: f.at.file,
       line: f.at.line,
       modules,
@@ -231,7 +295,32 @@ export function traceFlows(design: Design, facts: readonly Fact[], tracer?: Symb
       externals: [...externals].sort(),
     };
     flows.push(flow);
-    flowMeta.push({ handlerName, endLine: f.at.endLine, flow });
+    if (graph !== undefined && entry !== undefined) {
+      graphMeta.push({ entry, flow });
+    } else {
+      flowMeta.push({ handlerName, endLine: f.at.endLine, flow });
+    }
+  }
+
+  stitchExternals(lineHttpExternals, flows, settings);
+  const calleeKeys = new WeakMap<MapFlowStep, string>();
+
+  if (graph !== undefined) {
+    for (const { entry, flow } of graphMeta) {
+      const steps = graphSteps(
+        graph,
+        entry,
+        {
+          dataByFile,
+          externalsByFile: lineHttpExternals,
+          formatDb: (d, file) => formatDbStep(d, file, settings),
+          formatExt: (e, file) => formatExtStep(e, file, settings),
+          calleeKeys,
+        },
+        maxDepth,
+      );
+      if (steps.length > 0) flow.steps = steps;
+    }
   }
 
   if (tracer !== undefined) {
@@ -254,13 +343,31 @@ export function traceFlows(design: Design, facts: readonly Fact[], tracer?: Symb
         filePkgExternals,
         actionFiles,
         knownTargets,
+        maxDepth,
+        calleeKeys,
+        settings,
       );
-      if (traced.steps.length > 0) flow.steps = traced.steps;
+      const steps =
+        traced.steps.length === 0 && endLine !== undefined && tracer.getFileInfo(flow.file) === undefined
+          ? spanSteps(flow.file, flow.line, endLine, dataByFile, lineHttpExternals, settings)
+          : traced.steps;
+      if (steps.length > 0) flow.steps = steps;
       if (traced.auth.length > 0) flow.auth = traced.auth;
+    }
+  } else {
+    for (const { endLine, flow } of flowMeta) {
+      if (endLine === undefined) continue;
+      const steps = spanSteps(flow.file, flow.line, endLine, dataByFile, lineHttpExternals, settings);
+      if (steps.length > 0) flow.steps = steps;
     }
   }
 
+  synthesizeApiPageSteps(flows);
+
   flows.sort((a, b) => a.domain.localeCompare(b.domain) || a.value.localeCompare(b.value));
+  if (options?.fold !== false) {
+    foldFlows(flows, calleeKeys, options?.fold);
+  }
   const tableImpact: Record<string, MapTableImpact> = {};
   for (const [table, imp] of impactSets) {
     tableImpact[table] = {
@@ -270,31 +377,4 @@ export function traceFlows(design: Design, facts: readonly Fact[], tracer?: Symb
     };
   }
   return { flows, tableImpact };
-}
-
-function fallbackSpans(
-  start: string,
-  line: number,
-  endLine: number | undefined,
-  importsByFile: ReadonlyMap<string, ReadonlySet<string>>,
-): ReachableSpan[] {
-  const spans: ReachableSpan[] = [
-    { file: start, startLine: endLine !== undefined ? line : 1, endLine: endLine ?? 1_000_000 },
-  ];
-  const seen = new Set<string>([start]);
-  const queue: { file: string; depth: number }[] = [{ file: start, depth: 0 }];
-  let head = 0;
-
-  while (head < queue.length && spans.length < 40) {
-    const item = queue[head++];
-    if (item === undefined || item.depth >= 6) continue;
-    for (const next of importsByFile.get(item.file) ?? []) {
-      if (seen.has(next)) continue;
-      seen.add(next);
-      spans.push({ file: next, startLine: 1, endLine: 1_000_000 });
-      queue.push({ file: next, depth: item.depth + 1 });
-      if (spans.length >= 40) break;
-    }
-  }
-  return spans;
 }

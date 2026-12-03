@@ -50,6 +50,19 @@ describe("checking a change against its base", async () => {
     expect(checked.change.drift).toEqual([]);
   });
 
+  it("counts a folder the change adds as having no design at the base", async () => {
+    const outer = join(parent, "added");
+    await writeFile(join(parent, "README"), "");
+    await cp(join(parent, "README"), join(outer, "README"));
+    run(outer, "init", "-q", "-b", "main");
+    run(outer, "add", ".");
+    run(outer, "commit", "-qm", "base");
+    await cp(join(import.meta.dirname, "../../examples/shop"), join(outer, "shop"), { recursive: true });
+    const checked = await checkAgainst(join(outer, "shop"), "main");
+    if (!checked.ok) throw new Error("the design should load");
+    expect(checked.base.designed).toBe(false);
+  });
+
   it("refuses a base that isn't a commit", async () => {
     await expect(checkAgainst(repo, "no-such-branch")).rejects.toBeInstanceOf(GitFailed);
   });

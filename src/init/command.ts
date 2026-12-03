@@ -2,8 +2,9 @@ import { access } from "node:fs/promises";
 import { join, relative } from "node:path";
 import type { Design } from "../design/check.ts";
 import { loadDesign } from "../design/load.ts";
+import { checkouts, otherRepos } from "../scan/repos.ts";
 import { type Added, addDrift } from "./add.ts";
-import { draftRepo } from "./run.ts";
+import { draftRepos } from "./run.ts";
 import { writeDesign } from "./write.ts";
 
 const exists = (file: string) =>
@@ -33,14 +34,20 @@ function counts(design: Design): string {
   ].join(", ");
 }
 
-/** `asbuilt init`: drafts the design into `designDir`, or with `add`, adds the drift to the design that is there. */
+type Options = { programs: boolean; repos: Record<string, string> };
+
+/**
+ * `asbuilt init`: drafts the design of one repository or several (the first holding it) into `designDir`, or with
+ * `add`, adds the drift to the design that is there.
+ */
 export async function initCommand(
-  root: string,
+  roots: readonly string[],
   designDir: string,
   add: boolean,
-  options: { programs: boolean },
+  options: Options,
 ): Promise<number> {
   const shown = relative(process.cwd(), designDir) || ".";
+  const [root = "."] = roots;
   if (add) return addCommand(root, designDir, shown, options);
   if (await exists(join(designDir, "system.yaml"))) {
     console.error(
@@ -48,7 +55,7 @@ export async function initCommand(
     );
     return 2;
   }
-  const { design, skipped } = await draftRepo(root);
+  const { design, skipped } = await draftRepos(roots);
   for (const id of Object.keys(design.services)) {
     const file = join(designDir, "services", `${id}.yaml`);
     if (await exists(file)) {
@@ -63,12 +70,7 @@ export async function initCommand(
   return 0;
 }
 
-async function addCommand(
-  root: string,
-  designDir: string,
-  shown: string,
-  options: { programs: boolean },
-): Promise<number> {
+async function addCommand(root: string, designDir: string, shown: string, options: Options): Promise<number> {
   const loaded = await loadDesign(designDir);
   if (!loaded.ok) {
     for (const problem of loaded.problems) {
@@ -77,7 +79,13 @@ async function addCommand(
     console.error("--add needs a design that loads and checks.");
     return 2;
   }
-  const added: Added = await addDrift(root, designDir, loaded.design, options);
+  const unknown = Object.keys(options.repos).filter((id) => !otherRepos(loaded.design).includes(id));
+  if (unknown.length > 0) {
+    console.error(`--repo ${unknown.join(", ")}: the design has no such other repo to scan.`);
+    return 2;
+  }
+  const repos = checkouts(root, loaded.design, options.repos);
+  const added: Added = await addDrift(root, designDir, loaded.design, { programs: options.programs, repos });
   if (added.items.length === 0 && added.unplaced.length === 0) console.log(`Nothing to add: ${shown} has no drift.`);
   else
     console.log(`Added to ${shown} (${added.files.join(", ")}):\n${added.items.map((item) => `  ${item}`).join("\n")}`);

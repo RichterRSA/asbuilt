@@ -38,17 +38,19 @@
     "vendor"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "tsc --noEmit -p . && tsc --noEmit -p viewer/tsconfig.json",
     "test": "vitest run",
     "lint": "biome check .",
     "schema": "node scripts/schema.ts",
+    "viewer": "node scripts/viewer.ts",
     "asbuilt": "node src/command.ts",
-    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "build": "pnpm viewer && rm -rf dist && tsc -p tsconfig.build.json",
     "prepublishOnly": "pnpm typecheck && pnpm lint && pnpm test && pnpm build"
   },
   "dependencies": {
     "@ast-grep/lang-python": "0.0.6",
     "@ast-grep/napi": "0.51.3",
+    "elkjs": "^0.12.2",
     "oxc-parser": "0.160.0",
     "picomatch": "4.0.7",
     "web-tree-sitter": "0.27.2",
@@ -59,6 +61,8 @@
     "@biomejs/biome": "2.6.7",
     "@types/node": "24.19.2",
     "@types/picomatch": "^4.0.3",
+    "esbuild": "^0.28.2",
+    "preact": "^11.2.0",
     "typescript": "7.0.2",
     "vitest": "5.1.0"
   },

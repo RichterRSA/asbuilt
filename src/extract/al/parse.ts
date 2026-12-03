@@ -35,6 +35,9 @@ export function alParser(): Promise<Parse> {
 /** The line, from 1, a node starts on. */
 export const lineOf = (node: Node): number => node.startPosition.row + 1;
 
+/** The last line of a node, from 1. */
+export const endLineOf = (node: Node): number => node.endPosition.row + 1;
+
 /** A node's field, or `undefined`. */
 export function field(node: Node, name: string): Node | undefined {
   return node.childForFieldName(name) ?? undefined;

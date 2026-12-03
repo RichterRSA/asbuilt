@@ -20,6 +20,7 @@ import { type Fact, sortFacts } from "../facts/fact.ts";
 import { guardedReader, MAX_FILE_BYTES } from "../files.ts";
 import { tryGit } from "../git.ts";
 import { type Diff, diff } from "./diff.ts";
+import { otherRepos, underRepo } from "./repos.ts";
 import { buildScan, type Scan } from "./scan.ts";
 
 /** The extractors that ship with asbuilt. Each reports nothing for code it doesn't recognise. */
@@ -40,8 +41,16 @@ export const BUILT_INS: readonly Extractor[] = [
 
 export type Extraction = { files: string[]; facts: Fact[]; covers: Coverage[]; warnings: string[]; commit?: string };
 
-/** Which extractors run: the given ones (the built-ins by default), and with `programs`, those the design declares. */
-export type ExtractOptions = { extractors?: readonly Extractor[]; programs?: boolean };
+/**
+ * Which extractors run: the given ones (the built-ins by default), and with `programs`, those the design declares.
+ * `repos`: the folder each other repo of the design is checked out in, by id (see `checkouts`); a repo without one
+ * isn't read, and its services are unchecked.
+ */
+export type ExtractOptions = {
+  extractors?: readonly Extractor[];
+  programs?: boolean;
+  repos?: Readonly<Record<string, string>>;
+};
 
 /**
  * The extractors for a design. The design's programs are the repository's own code, so they run only when asked for;
@@ -103,13 +112,53 @@ export async function scanRepo(
   design: Design,
   options: ExtractOptions | readonly Extractor[] = {},
 ): Promise<Scan> {
-  const chosen = isExtractors(options) ? { extractors: options } : options;
-  const { files, facts, covers, commit, warnings } = await extractRepo(root, extractorsFor(design, chosen));
+  const chosen: ExtractOptions = isExtractors(options) ? { extractors: options } : options;
+  const { files, facts, covers, commit, warnings, absent } = await extractRepos(root, design, chosen);
   const scan = buildScan(design, files, facts, covers);
   if (commit !== undefined) scan.commit = commit;
+  if (absent.length > 0) scan.absent = absent;
   if (warnings.length > 0) scan.warnings = warnings;
   return scan;
 }
+
+/**
+ * Extracts the primary repository and each other repo of the design that has a checkout in `options.repos`, as one
+ * tree (see `repos.ts`). The design's programs run in the primary repository only: they are its code. `absent`: the
+ * other repos not read.
+ */
+export async function extractRepos(
+  root: string,
+  design: Design,
+  options: ExtractOptions = {},
+): Promise<Extraction & { absent: string[] }> {
+  const primary = await extractRepo(root, extractorsFor(design, options));
+  const files = [...primary.files];
+  const facts = [...primary.facts];
+  const covers = [...primary.covers];
+  const warnings = [...primary.warnings];
+  const absent: string[] = [];
+  for (const id of otherRepos(design)) {
+    const dir = options.repos?.[id];
+    if (dir === undefined || !(await isFolder(dir))) {
+      absent.push(id);
+      if (dir !== undefined) warnings.push(`Repo ${id}: no folder at ${dir}, so its services aren't checked.`);
+      continue;
+    }
+    const other = underRepo(id, await extractRepo(dir, options.extractors ?? BUILT_INS));
+    files.push(...other.files);
+    facts.push(...other.facts);
+    covers.push(...other.covers);
+    warnings.push(...other.warnings.map((warning) => `Repo ${id}: ${warning}`));
+  }
+  const extraction = { files, facts: sortFacts(facts), covers, warnings, absent };
+  return primary.commit === undefined ? extraction : { ...extraction, commit: primary.commit };
+}
+
+const isFolder = (dir: string) =>
+  lstat(dir).then(
+    (info) => info.isDirectory(),
+    () => false,
+  );
 
 function isExtractors(options: ExtractOptions | readonly Extractor[]): options is readonly Extractor[] {
   return Array.isArray(options);
@@ -120,7 +169,8 @@ export type Checked = { ok: false; problems: Located[] } | { ok: true; design: D
 /**
  * Loads a repository's design and compares its code with it: what a program embedding asbuilt calls. The design is
  * read as untrusted, like the code (`loadDesign`'s `within`), and the extractor programs it declares run only with
- * `programs: true`. `design`: its folder, from the root; `docs/design` by default.
+ * `programs: true`. `design`: its folder, from the root; `docs/design` by default. Other repos of the design are read
+ * only from the folders `repos` gives, never from the design's own `path`s.
  */
 export async function checkRepo(root: string, options: { design?: string } & ExtractOptions = {}): Promise<Checked> {
   const loaded = await loadDesign(join(root, options.design ?? "docs/design"), { within: root });

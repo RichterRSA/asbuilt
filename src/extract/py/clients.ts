@@ -62,6 +62,14 @@ const TABLE_OPS: Record<string, DataOp> = {
   delete_entity: "delete",
 };
 
+const TABLE_VERBS: Record<string, string> = {
+  create_entity: "insert",
+  upsert_entity: "upsert",
+  update_entity: "update",
+  submit_transaction: "write",
+  delete_entity: "delete",
+};
+
 const BLOB_OPS: Record<string, DataOp> = {
   upload_blob: "write",
   set_blob_metadata: "write",
@@ -78,6 +86,12 @@ const BLOB_OPS: Record<string, DataOp> = {
   list_blob_names: "read",
   walk_blobs: "read",
   find_blobs_by_tags: "read",
+  delete_blob: "delete",
+  delete_blobs: "delete",
+};
+
+const BLOB_VERBS: Record<string, string> = {
+  upload_blob: "upload",
   delete_blob: "delete",
   delete_blobs: "delete",
 };
@@ -265,11 +279,19 @@ function call(state: State, ctx: Ctx, node: Node): void {
       : owner.kind === "container" || owner.kind === "blob"
         ? BLOB_OPS[method]
         : undefined;
+  const verb = owner.kind === "table" ? TABLE_VERBS[method] : BLOB_VERBS[method];
   if (op !== undefined) {
     owner.made.used = true;
     if (owner.name !== undefined) {
       const store = owner.kind === "table" ? TABLES : BLOBS;
-      state.facts.push({ fact: "data", store: { package: store }, collection: owner.name, op, at });
+      state.facts.push({
+        fact: "data",
+        store: { package: store },
+        collection: owner.name,
+        op,
+        ...(verb !== undefined ? { verb } : {}),
+        at,
+      });
     }
   } else if (owner.kind === "queue" && method === "send_message") {
     owner.made.used = true;

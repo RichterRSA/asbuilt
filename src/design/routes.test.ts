@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isPattern, routeKey, routeMatches, specificity } from "./routes.ts";
+import { callEndsInRoute, isPattern, routeKey, routeMatches, specificity } from "./routes.ts";
 
 describe("routeKey", () => {
   it("writes every parameter style the same way", () => {
@@ -40,5 +40,24 @@ describe("specificity", () => {
   it("tells patterns from routes", () => {
     expect(isPattern("ANY /api/**")).toBe(true);
     expect(isPattern("GET /api/{id}")).toBe(false);
+  });
+});
+
+describe("callEndsInRoute", () => {
+  const route = "GET /api/acme/yard/v1.0/companies({companyId})/containers";
+  const cases: [string, string | undefined, string, boolean][] = [
+    [route, "GET", "/v2.0/{}/production/api/acme/yard/v1.0/companies({})/containers", true],
+    [route, "GET", "/api/acme/yard/v1.0/companies(7)/containers?$top=5", true],
+    [route, undefined, "/api/acme/yard/v1.0/companies({})/containers", true],
+    [route, "post", "/api/acme/yard/v1.0/companies({})/containers", false],
+    [route, "GET", "/api/v2.0/companies", false],
+    [route, "GET", "/api/acme/yard/v1.0/companies({})/containers/extra", false],
+    ["ANY /api/ClassifyScan", "POST", "/api/ClassifyScan", true],
+    ["POST /orders/{id}", "POST", "/v1/orders/{}", true],
+    // An unknown part of the URL may be anything, so it doesn't make a literal segment.
+    ["POST /orders/refund", "POST", "/orders/{}", false],
+  ];
+  it.each(cases)("%s, %s %s: %s", (pattern, method, path, ends) => {
+    expect(callEndsInRoute(pattern, method, path)).toBe(ends);
   });
 });

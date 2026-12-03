@@ -22,13 +22,12 @@ export function buildBoundaryNode(ref: string, design: Design, index: DiffIndex)
     const storeId = slash < 0 ? "" : rest.slice(0, slash);
     const name = slash < 0 ? rest : rest.slice(slash + 1);
     const about = design.system.datastores?.[storeId]?.collections?.[name]?.about;
+    const shown = collectionLabel(name, storeId !== "" ? `collection · ${storeId}` : "collection", about);
     return makeNode({
       ref,
       kind: "collection",
-      label: name,
-      sublabel: storeId !== "" ? `collection · ${storeId}` : "collection",
+      ...shown,
       boundary: true,
-      about,
       diffItem,
     });
   }
@@ -177,6 +176,7 @@ export type NodeInput = {
   kind: MapNodeKind;
   label: string;
   sublabel?: string | undefined;
+  repo?: string | undefined;
   role?: string | undefined;
   boundary?: boolean | undefined;
   drillable?: boolean | undefined;
@@ -202,9 +202,11 @@ export function makeNode(input: NodeInput): MapNode {
   const isTable = input.kind === "table" && input.fields !== undefined && input.fields.length > 0;
   const fieldCount = isTable ? (input.fields?.length ?? 0) : 0;
   const width = isTable
-    ? Math.max(236, Math.min(290, input.label.length * 8.5 + 80))
-    : Math.max(188, Math.min(268, input.label.length * 8.5 + 72));
-  const height = isTable ? Math.max(54, 36 + fieldCount * 20 + 8) : hasBadges || input.drillable === true ? 86 : 70;
+    ? Math.max(236, Math.min(340, input.label.length * 8.5 + 88))
+    : Math.max(196, Math.min(380, input.label.length * 8.5 + 88));
+  const wraps = !isTable && input.label.length > 34;
+  const baseH = hasBadges || input.drillable === true ? 86 : 70;
+  const height = isTable ? Math.max(54, 36 + fieldCount * 20 + 8) : baseH + (wraps ? 18 : 0);
 
   const node: MapNode = {
     ref: input.ref,
@@ -216,6 +218,7 @@ export function makeNode(input: NodeInput): MapNode {
     height,
   };
   if (input.sublabel !== undefined) node.sublabel = input.sublabel;
+  if (input.repo !== undefined) node.repo = input.repo;
   if (input.role !== undefined) node.role = input.role;
   if (input.boundary === true) node.boundary = true;
   if (input.drillable === true) node.drillable = true;
@@ -288,4 +291,33 @@ export function countStates(items: readonly DiffItem[]): Partial<Record<State, n
     counts[item.state] = (counts[item.state] ?? 0) + 1;
   }
   return counts;
+}
+
+/**
+ * How a collection is shown. One an app setting names (`${INGESTION_QUEUE_NAME}`) goes by the setting's name, and says
+ * that its real name is in the deployment's settings.
+ */
+export function collectionLabel(
+  name: string,
+  sublabel: string | undefined,
+  about: string | undefined,
+): { label: string; sublabel?: string; about?: string } {
+  const setting = /^\$\{(.+)\}$/.exec(name)?.[1];
+  if (setting === undefined) {
+    return { label: name, ...(sublabel === undefined ? {} : { sublabel }), ...(about === undefined ? {} : { about }) };
+  }
+  return {
+    label: setting,
+    sublabel: sublabel === undefined ? "app setting" : `app setting · ${sublabel}`,
+    about: about ?? `Named by the app setting ${setting}: the real name is in the deployment's settings.`,
+  };
+}
+
+export function collectRoutesByService(design: Design): Map<string, string[]> {
+  const map = new Map<string, string[]>();
+  for (const [id, file] of Object.entries(design.services)) {
+    const routes = (file.endpoints ?? []).map((ep) => ep.route).filter((r): r is string => r !== undefined);
+    if (routes.length > 0) map.set(`service:${id}`, routes);
+  }
+  return map;
 }

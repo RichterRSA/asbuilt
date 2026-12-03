@@ -2,10 +2,10 @@ import type { Fact } from "../facts/fact.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
 import { BLOBS, clientFacts, QUEUES, TABLES } from "./py/clients.ts";
 import { baseUrls, envFacts } from "./py/environment.ts";
-import { importBindings, importFacts } from "./py/modules.ts";
-import { isForeign, PY_FILE, pythonParser } from "./py/parse.ts";
-import { findProjects, normalize, type Project, projectOf } from "./py/projects.ts";
-import { type FileIndex, indexOf } from "./py/scope.ts";
+import { pythonIndexes } from "./py/indexes.ts";
+import { importFacts } from "./py/modules.ts";
+import { isForeign, PY_FILE } from "./py/parse.ts";
+import { normalize } from "./py/projects.ts";
 
 /**
  * Python code, in any folder with `.py` files. Facts are read from a syntax tree (see spec/facts.md): imports between
@@ -23,29 +23,13 @@ const STORES = [
 ] as const;
 
 async function extract(input: ExtractInput): Promise<Extracted> {
-  const projects = await findProjects(input);
+  const { projects, indexes, owners } = await pythonIndexes(input);
   if (projects.length === 0) return { facts: [], covers: [] };
-  const parse = await pythonParser();
-  const files = input.files.filter((file) => PY_FILE.test(file) && !isForeign(file));
-  const known = new Set(files);
+  const known = new Set(input.files.filter((file) => PY_FILE.test(file) && !isForeign(file)));
   const facts: Fact[] = [];
-  const indexes = new Map<string, FileIndex>();
-  const owners = new Map<string, Project>();
-  for (const file of files) {
-    const project = projectOf(projects, file);
-    if (project === undefined) continue;
-    const index = indexOf(parse(file, await input.read(file)));
-    index.files = indexes;
-    indexes.set(file, index);
-    owners.set(file, project);
-  }
-  // Links need every file indexed first.
   for (const [file, index] of indexes) {
     const project = owners.get(file);
     if (project === undefined) continue;
-    for (const [local, link] of importBindings(index.parsed, project, known)) {
-      index.links.set(local, { file: link.file, name: link.name });
-    }
     facts.push(
       ...importFacts(index.parsed, project, known),
       ...envFacts(index.parsed),

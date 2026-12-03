@@ -6,7 +6,8 @@ import { endpointId } from "../design/ids.ts";
 import { AUTH, type Connection, type Endpoint, type SystemFile } from "../design/schema.ts";
 import { type Diff, diff } from "../scan/diff.ts";
 import { placement } from "../scan/place.ts";
-import { type ExtractOptions, extractorsFor, extractRepo } from "../scan/run.ts";
+import { repoSplitter } from "../scan/repos.ts";
+import { type ExtractOptions, extractRepos } from "../scan/run.ts";
 import { buildScan, type Scan, type ScanEndpoint } from "../scan/scan.ts";
 import { appendItem, insertEntry } from "./edit.ts";
 import { escapeGlob } from "./glob.ts";
@@ -47,8 +48,9 @@ export async function addDrift(
   design: Design,
   options: ExtractOptions = {},
 ): Promise<Added> {
-  const { files, facts, covers } = await extractRepo(root, extractorsFor(design, options));
+  const { files, facts, covers, absent } = await extractRepos(root, design, options);
   const scan = buildScan(design, files, facts, covers);
+  if (absent.length > 0) scan.absent = absent;
   const result = diff(design, scan);
   const placeFile = placement(design).place;
   const outside = draftOutside(facts.filter((fact) => placeFile(fact.at.file) !== undefined));
@@ -172,13 +174,15 @@ function endpointOf(found: ScanEndpoint, component: string, id: string): Endpoin
 
 /**
  * The component for a file no component of a service holds, made as `init` makes them: the folder directly under the
- * service's source root (its `src/` when the file is in it), or `main` for a file in the root itself.
+ * service's source root (its `src/` when the file is in it), or `main` for a file in the root itself. `scanned` is the
+ * file as a scan names it, under `<repo>:` for another repo's.
  */
 export function newComponent(
   design: Design,
   service: string,
-  file: string,
+  scanned: string,
 ): { id: string; paths: string[] } | undefined {
+  const file = repoSplitter(design)(scanned).path;
   const globs = design.system.services[service]?.paths ?? [];
   const path = globs.find((glob) => picomatch(glob, { dot: true })(file));
   if (path === undefined) return undefined;

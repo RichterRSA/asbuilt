@@ -241,6 +241,17 @@ connections:
     ]);
   });
 
+  it("takes a path for other repos only, and a route hint on a service only", async () => {
+    const system = SYSTEM.replace(
+      "services:\n  api: { kind: service, paths: [api/**] }",
+      "repos:\n  shop: { primary: true, path: . }\n  billing: { path: ../billing }\nservices:\n  api: { kind: service, paths: [api/**], detect: [{ host: api.example.com, route: true }] }",
+    ).replace("{ package: pkg:npm/@sendgrid/mail }", "{ host: api.sendgrid.com, route: true }");
+    expect(problems(await load({ "system.yaml": system }))).toEqual([
+      { file: "system.yaml", line: 4, message: "The primary repo is where the design is." },
+      { file: "system.yaml", line: 9, message: "Only a service's host hint takes route." },
+    ]);
+  });
+
   it("reports YAML errors with their line", async () => {
     const loaded = await load({ "system.yaml": `${SYSTEM}  - { from: service:api\n` });
     expect(problems(loaded)[0]?.line).toBe(12);

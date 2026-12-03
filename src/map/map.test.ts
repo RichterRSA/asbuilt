@@ -8,17 +8,16 @@ import { prisma } from "../extract/prisma.ts";
 import { prismaEnums, prismaModelDetails, prismaProvider } from "../extract/prisma-schema.ts";
 import { diff } from "../scan/diff.ts";
 import { extractRepo, scanRepo } from "../scan/run.ts";
-import { MAP_SCRIPT } from "./client.ts";
-import { MAP_DRAWER_SCRIPT } from "./client-drawer.ts";
-import { MAP_FLOWS_SCRIPT } from "./client-flows.ts";
 import { readRepoSchemas } from "./db-schema.ts";
 import { buildDomainView, layoutDomainView } from "./domain-view.ts";
 import { traceFlows } from "./flows.ts";
 import { layoutView } from "./layout.ts";
+import { layoutElkView } from "./layout-elk.ts";
 import { layoutErView } from "./layout-er.ts";
 import { buildMapData, type MapView } from "./model.ts";
 import { renderMap } from "./render.ts";
 import { buildSymbolTracer } from "./trace-symbols.ts";
+import { VIEWER_JS } from "./viewer-bundle.ts";
 
 const SHOP = join(import.meta.dirname, "..", "..", "examples", "shop");
 const SHOP_DESIGN = join(SHOP, "docs", "design");
@@ -94,6 +93,44 @@ describe("layoutView", () => {
     }
     const ys = laid.nodes.filter((n) => n.x === laid.nodes[0]?.x).map((n) => n.y);
     expect(new Set(ys).size).toBe(ys.length);
+  });
+
+  it("layoutElkView produces compact deterministic orthogonal layouts with compound repo groups", async () => {
+    const view: MapView = {
+      id: "system",
+      title: "hubs",
+      nodes: [
+        { ref: "service:bc", kind: "service", label: "BC", repo: "bc", x: 0, y: 0, width: 220, height: 86 },
+        { ref: "service:fn", kind: "service", label: "Function", repo: "fn", x: 0, y: 0, width: 220, height: 86 },
+        { ref: "datastore:shared", kind: "datastore", label: "shared", x: 0, y: 0, width: 200, height: 70 },
+        { ref: "datastore:bc-db", kind: "datastore", label: "bc-db", repo: "bc", x: 0, y: 0, width: 200, height: 70 },
+        { ref: "external:graph", kind: "external", label: "graph", x: 0, y: 0, width: 200, height: 70 },
+        { ref: "external:sp", kind: "external", label: "sp", x: 0, y: 0, width: 200, height: 70 },
+      ],
+      edges: [
+        { id: "e0", from: "service:bc", to: "service:fn", via: "http" },
+        { id: "e1", from: "service:bc", to: "datastore:shared", via: "driver" },
+        { id: "e2", from: "service:fn", to: "datastore:shared", via: "driver" },
+        { id: "e3", from: "service:bc", to: "datastore:bc-db", via: "driver" },
+        { id: "e4", from: "service:fn", to: "external:graph", via: "http" },
+        { id: "e5", from: "service:fn", to: "external:sp", via: "http" },
+      ],
+    };
+    const first = await layoutElkView(view);
+    expect(first).toEqual(await layoutElkView(view));
+    expect(first.groups?.map((g) => g.label)).toEqual(["bc", "fn"]);
+    expect(first.edges.every((e) => (e.points?.length ?? 0) >= 2)).toBe(true);
+
+    for (let i = 0; i < first.nodes.length; i++) {
+      for (let j = i + 1; j < first.nodes.length; j++) {
+        const a = first.nodes[i];
+        const b = first.nodes[j];
+        if (a === undefined || b === undefined) continue;
+        const overlapX = a.x < b.x + b.width && a.x + a.width > b.x;
+        const overlapY = a.y < b.y + b.height && a.y + a.height > b.y;
+        expect(overlapX && overlapY).toBe(false);
+      }
+    }
   });
 });
 
@@ -186,8 +223,8 @@ describe("renderMap", () => {
     expect(html).not.toMatch(/<script[^>]+src=/i);
     expect(html).not.toMatch(/<link[^>]+href=/i);
 
-    // Ensure embedded browser scripts parse cleanly as JS.
-    expect(() => new Function(`${MAP_DRAWER_SCRIPT}\n${MAP_FLOWS_SCRIPT}\n${MAP_SCRIPT}`)).not.toThrow();
+    // Ensure embedded browser bundle parses cleanly as JS.
+    expect(() => new Function(VIEWER_JS)).not.toThrow();
   });
 
   it("parses Prisma fields & FKs and builds an ER datastore view for examples/notes", async () => {
@@ -530,6 +567,11 @@ describe("renderMap", () => {
         label: "POST /api/items/{id}/archive",
         target: "POST /api/items/{id}/archive",
       });
+
+      const html = renderMap(hofDesign, { facts: ext.facts, tracer });
+      expect(html).toContain("Summary");
+      expect(html).toContain("Full");
+      expect(html).toContain("fc-node");
     } finally {
       await rm(hofDir, { recursive: true, force: true });
     }

@@ -19,10 +19,28 @@ export function checkDesign(design: Design): Problem[] {
   if (repos.length > 0 && primaries.length !== 1) {
     problems.push({ file: SYSTEM, path: ["repos"], message: "Exactly one repo is primary." });
   }
+  for (const [id, repo] of repos) {
+    if (repo.primary === true && repo.path !== undefined) {
+      problems.push({ file: SYSTEM, path: ["repos", id, "path"], message: "The primary repo is where the design is." });
+    }
+  }
   for (const [id, service] of Object.entries(system.services)) {
     if (service.repo !== undefined && !Object.hasOwn(system.repos ?? {}, service.repo)) {
       problems.push({ file: SYSTEM, path: ["services", id, "repo"], message: `No repo "${service.repo}".` });
     }
+  }
+  // A route hint is matched against the routes of the service it is on, so only a service can have one.
+  const hinted = [
+    ...Object.entries(system.externals ?? {}).map(([id, item]) => ["externals", id, item.detect] as const),
+    ...Object.entries(system.datastores ?? {}).map(([id, item]) => ["datastores", id, item.detect] as const),
+  ];
+  for (const [kind, id, detect] of hinted) {
+    (detect ?? []).forEach((hint, index) => {
+      if ("route" in hint && hint.route !== undefined) {
+        const path = [kind, id, "detect", index, "route"];
+        problems.push({ file: SYSTEM, path, message: "Only a service's host hint takes route." });
+      }
+    });
   }
 
   const exists = resolver(design);

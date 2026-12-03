@@ -36,18 +36,46 @@ export function specificity(pattern: string): [number, number, number] {
   return [literal, -wild, method === "ANY" ? 0 : 1];
 }
 
+/**
+ * Whether a call to a URL path ends in a route: its last segments are the route's, so a base path the route doesn't
+ * know of (`/v2.0/{}/{}` before `/api/…`) is allowed. A parameter of the route stands for any text in its segment, the
+ * call's `{}` included (an unknown part of the URL); a `{}` of the call matches only a parameter. A call of no stated
+ * method matches every method.
+ */
+export function callEndsInRoute(route: string, method: string | undefined, path: string): boolean {
+  const [routeMethod = "", routePath = ""] = routeKey(route).split(" ", 2);
+  if (method !== undefined && routeMethod !== "ANY" && routeMethod !== method.toUpperCase()) return false;
+  const pattern = segments(routePath);
+  const call = segments(path.split(/[?#]/, 1)[0] ?? "");
+  for (let skip = 0; skip <= call.length; skip++) {
+    if (segmentsMatch(pattern, call.slice(skip), parameterMatch)) return true;
+  }
+  return false;
+}
+
+/** A route's segment against a call's: literal text equal, and each `{}` of the route any text without a `/`. */
+function parameterMatch(routeSegment: string, callSegment: string): boolean {
+  if (!routeSegment.includes("{}")) return routeSegment === callSegment;
+  const parts = routeSegment.split("{}").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return new RegExp(`^${parts.join("[^/]*")}$`).test(callSegment);
+}
+
 function segments(path: string): string[] {
   return path.split("/").filter((part) => part !== "");
 }
 
-function segmentsMatch(pattern: string[], path: string[]): boolean {
+function segmentsMatch(
+  pattern: string[],
+  path: string[],
+  same: (patternSegment: string, segment: string) => boolean = (a, b) => a === b,
+): boolean {
   const [head, ...rest] = pattern;
   if (head === undefined) return path.length === 0;
   if (head === "**") {
-    for (let skip = 0; skip <= path.length; skip++) if (segmentsMatch(rest, path.slice(skip))) return true;
+    for (let skip = 0; skip <= path.length; skip++) if (segmentsMatch(rest, path.slice(skip), same)) return true;
     return false;
   }
   const [first, ...others] = path;
   if (first === undefined) return false;
-  return (head === "*" || head === first) && segmentsMatch(rest, others);
+  return (head === "*" || same(head, first)) && segmentsMatch(rest, others, same);
 }

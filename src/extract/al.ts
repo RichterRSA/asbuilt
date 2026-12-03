@@ -68,7 +68,7 @@ function readObject(file: string, object: AlObject, read: Read, warnings: string
 function dataFacts(read: Read, own: Store | undefined, manifest: string, warnings: string[]): Fact[] {
   const tables = new Map(read.defined.filter((d) => d.kind === "table").map((d) => [d.name.toLowerCase(), d]));
   const facts: Fact[] = [];
-  for (const { table, op, at } of read.accesses) {
+  for (const { table, op, verb, fields, at } of read.accesses) {
     const defined = tables.get(table.toLowerCase());
     if (defined?.temporary === true) continue;
     const store = defined === undefined ? BASE_TABLES : own;
@@ -82,6 +82,8 @@ function dataFacts(read: Read, own: Store | undefined, manifest: string, warning
       store,
       collection: defined?.name ?? table,
       op,
+      ...(verb === undefined ? {} : { verb }),
+      ...(fields === undefined ? {} : { fields }),
       at,
     });
   }

@@ -1,6 +1,6 @@
 import type { Fact } from "../../facts/fact.ts";
 import type { AlObject } from "./objects.ts";
-import { codeChildren, field, identifierOf, lineOf, type Node, walk } from "./parse.ts";
+import { codeChildren, endLineOf, field, identifierOf, lineOf, type Node, walk } from "./parse.ts";
 
 /**
  * An `action` for each page action a user can click that does something: an `action(Name)` in a page's or page
@@ -28,7 +28,7 @@ export function pageActions(file: string, object: AlObject): Fact[] {
             fact: "action",
             name: event,
             file,
-            at: { file, line: lineOf(trigger) },
+            at: { file, line: lineOf(trigger), endLine: endLineOf(trigger) },
           });
       }
       continue;
@@ -40,7 +40,7 @@ export function pageActions(file: string, object: AlObject): Fact[] {
         fact: "action",
         name,
         file,
-        at: { file, line: lineOf(node) },
+        at: { file, line: lineOf(node), endLine: endLineOf(node) },
       });
   }
   return facts;

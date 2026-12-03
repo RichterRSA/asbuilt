@@ -56,12 +56,23 @@ function item<T extends z.ZodRawShape>(shape: T) {
   });
 }
 
+/**
+ * How the code names an item: a package, an environment variable or setting, or a host. A service's host hint with
+ * `route: true` matches only a call whose path ends in one of the service's routes: an app served on another product's
+ * host.
+ */
 export const Detect = z.array(
-  z.union([item({ package: Purl }), item({ env: EnvName }), item({ host: z.string().min(1) })]),
+  z.union([
+    item({ package: Purl }),
+    item({ env: EnvName }),
+    item({ host: z.string().min(1), route: z.literal(true).optional() }),
+  ]),
 );
 
 const Repo = item({
   primary: z.boolean().optional(),
+  /** Where a checkout of the repo is, from the primary repo's root: `../billing`. */
+  path: z.string().min(1).optional(),
   url: z.string().optional(),
   scan: z.boolean().optional(),
   about: About,

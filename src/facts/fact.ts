@@ -51,6 +51,7 @@ const bodies = {
     store: Store,
     collection: z.string(),
     op: z.enum(["read", "write", "delete", "index"]).optional(),
+    verb: z.string().optional(),
     fields: z
       .object({
         read: z.array(z.string()).optional(),

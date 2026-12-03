@@ -1,7 +1,7 @@
 # init: drafting a design from the code
 
-`asbuilt init [repo] [--design <dir>] [--add] [--no-programs]` writes a design for code that has none, and with `--add`
-adds what a design lacks. The draft is held to one test: `asbuilt diff` on it finds **no drift and no problems**.
+`asbuilt init [repo...] [--design <dir>] [--add] [--no-programs]` writes a design for code that has none, of one
+repository or several, and with `--add` adds what a design lacks. The draft is held to one test: `asbuilt diff` on it finds **no drift and no problems**.
 Nothing is invented (every item is something the extractors found) and nothing found is left out. `repo` and
 `--design` are as for the other commands; the folder defaults to `<repo>/docs/design`. A draft has no `about:` fields
 and no placeholders: those are for people to write.
@@ -72,6 +72,32 @@ and the connection to it is `via: http`.
 (AL dependency). In a service file, every inner connection the scan finds: between components (imports), and from a
 component to a collection or an external. Since the diff compares the kinds of connection a design draws, drawing all of
 them leaves no drift.
+
+## Several repos
+
+`asbuilt init <repo> <repo>…` drafts one design of a system whose code is in several repositories, into the first
+one's design folder (`<first>/docs/design` by default). Each repo is drafted as above, on its own, and then:
+
+- **Repos.** `repos` lists each, by its folder's name slugged (`-2`, `-3` for a name already taken), in the order
+  given: the first is `primary`, and each other has `path`, its folder from the first one's
+  (`scan-function: { path: ../scan-function }`), so `check` in the first repo finds it there (see
+  [scan.md](scan.md#several-repos)). The system's id is the first repo's.
+- **Services.** Every repo's services, each with `repo:`, in the order of the repos. A service id another repo's
+  service has already taken gets `-2`, `-3`.
+- **Externals and datastores** of the same id are one item: their `detect` hints joined, a datastore's collections
+  too, and the first `name`, `engine` or `in` given. A datastore of an id taken by one of another kind gets `-2`.
+- **Calls between repos.** An `http` fact whose URL's path ends in a route of a service of another repo (see
+  [design.md](design.md#detect)) reaches that service. A URL from a setting or environment variable makes it the
+  service's `detect: [{ env }]`, and the hint leaves the external that had it, which goes when nothing else is left of
+  it. A literal URL makes it the service's `detect: [{ host, route: true }]`, and the external of the host stays, for
+  the calls to it that end in none of the service's routes: an extension's API on its product's host, beside the
+  product's own.
+- **Connections** are drawn as above, over the code of all the repos at once, so the calls between them are
+  connections too, and the draft holds to the same test with every repo read: `asbuilt check` in the first repo finds
+  no drift and no problems.
+
+What the draft couldn't hold of one repo alone is reported with that repo's id first. `--add` and `--repo` go with one
+repo: `--add` reads the design's other repos as `check` does.
 
 ## With `--add`
 

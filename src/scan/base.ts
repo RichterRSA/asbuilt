@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Located } from "../design/load.ts";
@@ -40,9 +40,16 @@ export async function checkAgainst(
   const tree = join(parent, "base");
   try {
     git(root, ["worktree", "add", "--quiet", "--detach", tree, commit]);
-    const base = await checkRepo(join(tree, prefix), options);
-    const change = compareDiffs(base.ok ? base.diff : EMPTY, head.diff);
-    const result: BaseChecked = { ok: true, base: { ref, commit, designed: base.ok }, diff: head.diff, change };
+    // A folder the change adds isn't there at the base: no design there, as for a base without one.
+    const folder = join(tree, prefix);
+    const there = await stat(folder).then(
+      (info) => info.isDirectory(),
+      () => false,
+    );
+    const base = there ? await checkRepo(folder, options) : undefined;
+    const designed = base?.ok === true;
+    const change = compareDiffs(base?.ok === true ? base.diff : EMPTY, head.diff);
+    const result: BaseChecked = { ok: true, base: { ref, commit, designed }, diff: head.diff, change };
     if (head.scan.warnings !== undefined) result.warnings = head.scan.warnings;
     return result;
   } finally {

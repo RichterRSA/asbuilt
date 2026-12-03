@@ -55,6 +55,7 @@ npx @richterrsa/asbuilt check           # the same; exits 1 on drift
 npx @richterrsa/asbuilt check --base origin/main   # only what the work since main moved, for CI
 npx @richterrsa/asbuilt rename --base origin/main  # write the likely renames since main into the design
 npx @richterrsa/asbuilt init            # draft a design from the code (--add: add the drift to an existing one)
+npx @richterrsa/asbuilt init . ../billing   # one design of two repos, in this one
 npx @richterrsa/asbuilt map             # interactive HTML map from the design (--diff: overlay drift; --out: file)
 npx @richterrsa/asbuilt facts           # what the extractors found
 ```
@@ -71,6 +72,33 @@ In the design, not the code (2)
   endpoint:web/post-api-notes-id-share
   collection:db/audit_events
 ```
+
+## Several repos
+
+A system whose code is in several repos has one design, in one of them. `asbuilt init <repo> <repo>…` drafts it:
+each service tagged with its repo, and the calls between repos drawn, where a call's URL path ends in a route of a
+service in another repo. `check` reads the other repos from their `path`, or where `--repo <id>=<dir>` says; a repo
+it can't find is left unchecked, so a check in one repo still works on its own.
+
+```yaml
+# docs/design/system.yaml
+repos:
+  yard-planner: { primary: true }
+  scan-function: { path: ../scan-function }
+services:
+  yard-planner:
+    kind: extension
+    paths: ["**"]
+    repo: yard-planner
+    detect: [{ host: api.businesscentral.dynamics.com, route: true }]   # its API, on Business Central's host
+  scan-function:
+    kind: function
+    paths: ["**"]
+    repo: scan-function
+    detect: [{ env: Yard Setup.Scanner Api Url }]   # the setup field the extension calls it at
+```
+
+See [examples/yard](examples/yard).
 
 ## In CI
 
@@ -94,6 +122,10 @@ import { checkRepo, compareDiffs } from "@richterrsa/asbuilt";
 const checked = await checkRepo("/path/to/clone"); // the design from docs/design, the scan, the diff
 if (checked.ok) console.log(checked.diff.items.filter((item) => item.state === "drift"));
 ```
+
+`checkRepo(root, { repos: { billing: "/path/to/billing" } })` reads a design's other repos from the folders given,
+never from the design's own `path`s. `draftRepo`/`draftRepos` draft a design, and `systemYaml`, `serviceYaml` and
+`writeDesign` write one as `init` does.
 
 `compareDiffs(base, branch)` says what a change moved: new drift, planned items now built, items gone, drift
 resolved, and likely renames. It is what a review wants, since the base's own drift isn't the change's. Untrusted code
@@ -120,7 +152,7 @@ extractors:
 3. More TypeScript: Fastify, Kysely, imports, packages, outbound HTTP and environment variables (externals and the
    connections between services and components); extractor programs over the protocol. *(done)* Azure Functions
    *(done)*. Express *(done)*. MongoDB and Mongoose *(done)*.
-4. Likely renames *(done)*, and `init`: draft a design from the code *(done)*.
+4. Likely renames *(done)*, and `init`: draft a design from the code *(done)*, of one repo or several *(done)*.
 5. More languages: ast-grep rules, so most frameworks need no program. The parser is in (`@ast-grep/napi` with its
    Python grammar, in `src/extract/py/`), and Azure Functions in Python is the first extractor to use it *(done)*. Next:
    Django and FastAPI, then rules a repository can bring.

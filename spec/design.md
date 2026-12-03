@@ -119,22 +119,30 @@ connections:
 
 **`system`** (required): the system's id. **`about`**: a sentence or two in Markdown, on any item.
 
-**`repos`**: map of repo id to `{ primary?, url?, scan? }`. Exactly one repo is primary: the one holding the design.
-`scan: false` marks a repo whose code calls into the system but is not scanned; its services are shown as such.
+**`repos`**: map of repo id to `{ primary?, path?, url?, scan? }`. Exactly one repo is primary: the one holding the
+design. A system of several repos is scanned as one (see [scan.md](scan.md#several-repos)): `path` is where a checkout
+of another repo is, from the primary repo's root (`../billing`), for the scan to read it; the primary repo has no
+`path`. `scan: false` marks a repo whose code calls into the system but is not scanned; its services are shown as such.
+
+```yaml
+repos:
+  yard-planner: { primary: true }
+  scan-function: { path: ../scan-function }
+```
 
 **`services`**: map of id to:
 
 | Field | Required | Meaning |
 | --- | --- | --- |
 | `kind` | yes | `service`, `function`, `job`, `worker`, `web`, `cli`, `library`, `extension`, `other` |
-| `paths` | yes | Globs, relative to the repo root, of the files that make it up |
-| `repo` | no | Repo id; defaults to the primary repo |
+| `paths` | yes | Globs, relative to its repo's root, of the files that make it up |
+| `repo` | no | Repo id; defaults to the primary repo. Its `paths` match that repo's files only |
 | `name` | no | Display name; defaults to the id |
 | `detect` | no | How to recognise calls *to* this service from other code (see Detect) |
 
 Code that runs inside another product (a Business Central extension, an editor extension, a CMS plugin) is a
 service of kind `extension`. Code shared between services is a service of kind `library`. A file belongs to one service: overlapping `paths` are an
-error once the scan sees a file matched by two.
+error once the scan sees a file matched by two. Services of different repos never overlap: each has its own files.
 
 **`ignore`**: globs of files that belong to no service, even where a service's `paths` match them: tests, fixtures,
 generated code. What they do isn't evidence for the design: a table only a test reads isn't in use.
@@ -184,6 +192,14 @@ A list of matchers; code matches the item if it matches any of them.
 | `{ package: <purl> }` | Use of a package, named by [Package URL](https://github.com/package-url/purl-spec) without a version: `pkg:npm/@sendgrid/mail`, `pkg:pypi/sendgrid`, `pkg:nuget/SendGrid` |
 | `{ env: <NAME> }` | A URL or connection string read from this environment variable, or from a setting such as a Business Central setup field, `Table.Field` (`Tracker Setup.Carrier Api Url`) |
 | `{ host: <host> }` | A literal URL with this host (`api.sendgrid.com`). `*.` at the start matches any subdomain (`*.sendgrid.com`) |
+| `{ host: <host>, route: true }` | On a service only: a literal URL with this host whose path ends in one of the service's routes. For a service served on a host that serves more than it, such as an extension's API on its product's host. A call it matches reaches only the services whose route hints match it, not an external or service that names the host by a plain `host` hint |
+
+A URL's path ends in a route when its last segments are the route's, whatever comes before them: a base path the
+route doesn't know of, such as Business Central's `/v2.0/{tenant}/{environment}`, is allowed.
+`https://api.businesscentral.dynamics.com/v2.0/{}/production/api/harbourline/yard/v1.0/companies({})/containers` ends
+in `GET /api/harbourline/yard/v1.0/companies({companyId})/containers`. A parameter of the route stands for any text in
+its segment, including a part of the URL the code doesn't state (`{}`); a part the code doesn't state matches only a
+parameter. The route's method must be the call's, unless it is `ANY` or the call states none.
 
 Detect hints exist for what the scanner can't see on its own, such as a URL built at runtime from configuration. They
 are data, never code, so a new hint never needs a new extractor.

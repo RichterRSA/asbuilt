@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/service.schema.json
+components:
+  codeunits: { paths: [src/Codeunits/**] }
+  pages: { paths: [src/Pages/**] }
+  tables: { paths: [src/Tables/**] }
+
+endpoints:
+  - { route: "DELETE /api/harbourline/yard/v1.0/companies({companyId})/containers({id})", component: pages }
+  - { route: "GET /api/harbourline/yard/v1.0/companies({companyId})/containers", component: pages }
+  - { route: "GET /api/harbourline/yard/v1.0/companies({companyId})/containers({id})", component: pages }
+  - { route: "PATCH /api/harbourline/yard/v1.0/companies({companyId})/containers({id})", component: pages }
+  - { route: "POST /api/harbourline/yard/v1.0/companies({companyId})/containers", component: pages }
+
+connections:
+  - { from: component:yard-planner/codeunits, to: collection:yard-planner-tables/Container }
+  - { from: component:yard-planner/codeunits, to: collection:yard-planner-tables/Yard Setup }
+  - { from: component:yard-planner/codeunits, to: component:yard-planner/tables }
+  - { from: component:yard-planner/codeunits, to: service:scan-function }
+  - { from: component:yard-planner/pages, to: collection:yard-planner-tables/Container }
+  - { from: component:yard-planner/pages, to: component:yard-planner/tables }
+  - { from: component:yard-planner/tables, to: collection:yard-planner-tables/Container }
+  - { from: component:yard-planner/tables, to: collection:yard-planner-tables/Yard Setup }

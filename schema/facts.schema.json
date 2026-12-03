@@ -584,6 +584,9 @@
                 "index"
               ]
             },
+            "verb": {
+              "type": "string"
+            },
             "fields": {
               "type": "object",
               "properties": {

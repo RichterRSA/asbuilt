@@ -1,6 +1,6 @@
 import type { Fact } from "../../facts/fact.ts";
 import { type AlObject, attributes } from "./objects.ts";
-import { field, identifierOf, stringOf } from "./parse.ts";
+import { endLineOf, field, identifierOf, stringOf } from "./parse.ts";
 
 /** The object types an event's publisher can be, as AL spells them. */
 const PUBLISHERS = ["Table", "Codeunit", "Page", "Report", "Query", "XmlPort"];
@@ -36,7 +36,7 @@ export function eventSubscribers(file: string, object: AlObject, warnings: strin
       topic,
       source: "event",
       ...(handler === undefined ? {} : { handler }),
-      at: { file, line: attribute.line },
+      at: { file, line: attribute.line, endLine: endLineOf(attribute.procedure) },
     });
   }
   return facts;
