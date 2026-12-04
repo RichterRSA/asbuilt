@@ -196,7 +196,7 @@ svg.map-svg.panning {
 }
 .edge.active .edge-path {
   stroke: var(--edge-active);
-  stroke-width: 2.3;
+  stroke-width: 3.6;
 }
 .edge.dimmed {
   opacity: 0.12;

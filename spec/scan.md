@@ -97,7 +97,9 @@ outside the repository.
 `evidence` entries are `{ file, line, by }`, and `covers` entries name their extractor in `by` too. `handlers` are the
 names of the functions handling an endpoint, where the code names them. An endpoint may also have `source`, for a topic,
 and `stated`: each value the code states for `auth` or `once`, at the first place it does (`{ field, value, at }`).
-`checked` lists the kinds of fact some extractor looked for in the service's files. A scan may also have `absent`, the
+`checked` lists the kinds of fact some extractor looked for in the service's files. A service may also have `blind`
+when the scan detects blind spots: unexplained start roots (non-library services with low reachability from known
+entry points), unread source languages, dropped (`unread`) calls, or unresolved imports. A scan may also have `absent`, the
 other repos it didn't read (see [Several repos](#several-repos)), and `warnings`, for people: what an extractor
 reported that this version of asbuilt couldn't use, or a repo's checkout that isn't there.
 
@@ -112,7 +114,8 @@ Comparing a design with a scan gives every item and connection one state: **both
 the code could ever show it). A connection from an external is outside, and so is an external with no `detect` hints
 that is only ever a connection's `from`: a caller from outside the system, such as a webhook sender. The summary counts
 outside items only when there are some. Misplaced routes and files claimed by two
-services are reported as problems.
+services are reported as problems. When any service has `blind` diagnostics, `diff`, `check` and `check --base` print a
+`"What asbuilt couldn't see"` section as a warning (never failing the check).
 
 What counts as looked at depends on the item. An endpoint, when its service's files were read for its kind of trigger.
 A datastore or collection, when its client was, for `data`, `publish` or `subscribe`; a `queue` datastore also when

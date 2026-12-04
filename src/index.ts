@@ -62,6 +62,7 @@ export {
   type MapCollection,
   type MapData,
   type MapEdge,
+  type MapEdgeReverse,
   type MapEndpoint,
   type MapNode,
   type MapNodeCounts,
@@ -73,6 +74,15 @@ export { domainOf } from "./map/stitch.ts";
 export type { MapFlowStep, MapFlowStepKind } from "./map/trace-steps.ts";
 export { buildSymbolTracer, type ReachableSpan, type SymbolTracer } from "./map/trace-symbols.ts";
 export { type BaseChecked, checkAgainst, failsCheck, failsDiff } from "./scan/base.ts";
+export {
+  analyzeBlindSpots,
+  type BlindCall,
+  type BlindImports,
+  type BlindLanguage,
+  type BlindRoot,
+  type ServiceBlind,
+} from "./scan/blind.ts";
+export { blindReportLines, enrichBlindCalls } from "./scan/blind-report.ts";
 export { type Change, compareDiffs, unchanged } from "./scan/change.ts";
 export { type Diff, type DiffItem, type DiffProblem, diff, type FoundEndpoint, type State } from "./scan/diff.ts";
 export { likelyRenames, type Rename } from "./scan/renames.ts";

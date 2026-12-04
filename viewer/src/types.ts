@@ -36,6 +36,30 @@ export type MapTableField = {
 
 export type MapTableImpact = { reads: string[]; writes: string[]; deletes: string[] };
 
+export type BlindRoot = { file: string; files: number; lines: number };
+export type BlindLanguage = { language: string; files: number; lines: number };
+export type BlindCall = {
+  kind: string;
+  file: string;
+  line: number;
+  detail: string;
+  reason?: string;
+  fn?: string;
+  param?: string;
+  callers?: number;
+  via?: string[];
+};
+export type BlindImports = { count: number; examples: string[] };
+export type ServiceBlind = {
+  lines: number;
+  reachableLines: number;
+  coverage: number;
+  roots?: BlindRoot[];
+  unreadCode?: BlindLanguage[];
+  unreadCalls?: BlindCall[];
+  unresolvedImports?: BlindImports;
+};
+
 export type MapNode = {
   ref: string;
   kind: "service" | "datastore" | "external" | "component" | "collection" | "table" | "domain";
@@ -55,6 +79,7 @@ export type MapNode = {
   impact?: MapTableImpact;
   evidence?: Evidence[];
   counts?: { components?: number; endpoints?: number; collections?: number; drift?: number; planned?: number };
+  blind?: ServiceBlind;
   x: number;
   y: number;
   width: number;
@@ -63,6 +88,16 @@ export type MapNode = {
 
 export type MapPoint = { x: number; y: number };
 export type MapGroup = { id: string; label: string; x: number; y: number; width: number; height: number };
+
+export type MapEdgeReverse = {
+  id: string;
+  via?: string;
+  about?: string;
+  state?: State;
+  evidence?: Evidence[];
+  calls?: string[];
+  routes?: string[];
+};
 
 export type MapEdge = {
   id: string;
@@ -79,6 +114,8 @@ export type MapEdge = {
   fromField?: string;
   toField?: string;
   hub?: boolean;
+  bidirectional?: boolean;
+  reverse?: MapEdgeReverse;
   points?: MapPoint[];
   labelPos?: MapPoint;
 };
@@ -151,6 +188,7 @@ export type MapData = {
   problems?: DiffProblem[];
   enums?: Record<string, string[]>;
   flows?: MapFlow[];
+  blind?: Record<string, ServiceBlind>;
   views: {
     system: MapView;
     services: Record<string, MapView>;

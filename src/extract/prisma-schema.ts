@@ -31,16 +31,25 @@ export function prismaModels(text: string): PrismaModel[] {
  * Reads the models, fields, and relations of a Prisma schema: `model User { … @@map("users") }`.
  */
 export function prismaModelDetails(text: string): PrismaModelDetail[] {
+  return prismaSchemaDetails([text]);
+}
+
+/**
+ * Reads and resolves models, fields, and cross-file relations across one or more Prisma schema files.
+ */
+export function prismaSchemaDetails(texts: readonly string[]): PrismaModelDetail[] {
   const models: PrismaModelDetail[] = [];
-  const source = text.replace(/\/\/.*$/gm, "");
-  const block = /^\s*model\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]*)\}/gm;
-  for (let match = block.exec(source); match !== null; match = block.exec(source)) {
-    const name = match[1] ?? "";
-    const body = match[2] ?? "";
-    const map = /@@map\(\s*(?:name\s*:\s*)?"([^"]+)"\s*\)/.exec(body);
-    const compositePk = parseIdList(body, /@@id\(\s*\[([^\]]+)\]/);
-    const fields = parseFields(body, compositePk);
-    models.push({ name, delegate: name.charAt(0).toLowerCase() + name.slice(1), table: map?.[1] ?? name, fields });
+  for (const text of texts) {
+    const source = text.replace(/\/\/.*$/gm, "");
+    const block = /^\s*model\s+([A-Za-z_][A-Za-z0-9_]*)\s*\{([^}]*)\}/gm;
+    for (let match = block.exec(source); match !== null; match = block.exec(source)) {
+      const name = match[1] ?? "";
+      const body = match[2] ?? "";
+      const map = /@@map\(\s*(?:name\s*:\s*)?"([^"]+)"\s*\)/.exec(body);
+      const compositePk = parseIdList(body, /@@id\(\s*\[([^\]]+)\]/);
+      const fields = parseFields(body, compositePk);
+      models.push({ name, delegate: name.charAt(0).toLowerCase() + name.slice(1), table: map?.[1] ?? name, fields });
+    }
   }
 
   const byName = new Map(models.map((m) => [m.name, m]));
@@ -67,11 +76,31 @@ export function prismaModelDetails(text: string): PrismaModelDetail[] {
   return models;
 }
 
-function parseFields(body: string, compositePk: Set<string>): PrismaField[] {
-  const fields: PrismaField[] = [];
+function joinModelLines(body: string): string[] {
+  const joined: string[] = [];
+  let buf = "";
+  let depth = 0;
   for (const rawLine of body.split("\n")) {
     const line = rawLine.trim();
-    if (line === "" || line.startsWith("@@")) continue;
+    if (line === "") continue;
+    buf = buf === "" ? line : `${buf} ${line}`;
+    for (const ch of line) {
+      if (ch === "(" || ch === "[") depth++;
+      else if ((ch === ")" || ch === "]") && depth > 0) depth--;
+    }
+    if (depth === 0) {
+      joined.push(buf);
+      buf = "";
+    }
+  }
+  if (buf !== "") joined.push(buf);
+  return joined;
+}
+
+function parseFields(body: string, compositePk: Set<string>): PrismaField[] {
+  const fields: PrismaField[] = [];
+  for (const line of joinModelLines(body)) {
+    if (line.startsWith("@@")) continue;
     const match = /^([A-Za-z_][A-Za-z0-9_]*)\s+([A-Za-z_][A-Za-z0-9_]*)(\[\]|\?)?(.*)$/.exec(line);
     if (match === null) continue;
     const name = match[1] ?? "";

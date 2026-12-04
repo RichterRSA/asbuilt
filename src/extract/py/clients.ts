@@ -244,7 +244,9 @@ function call(state: State, ctx: Ctx, node: Node): void {
       (HTTP_METHODS.has(method) || method === "request" || method === (module === "httpx" ? "stream" : "")) &&
       path.split(".").length === 2
     ) {
-      push(state, httpFact(ctx, node, method, undefined));
+      const fact = httpFact(ctx, node, method, undefined);
+      if (fact !== undefined) push(state, fact);
+      else state.facts.push({ fact: "unread", kind: "http", detail: `${path}(...)`, reason: "dynamic", at });
       return;
     }
     if (path === "urllib.request.urlopen" || path === "urllib.request.Request") {
@@ -259,6 +261,7 @@ function call(state: State, ctx: Ctx, node: Node): void {
             ? "GET"
             : "POST";
       if (given !== undefined) push(state, { fact: "http", method, url: given, at });
+      else state.facts.push({ fact: "unread", kind: "http", detail: `${path}(...)`, reason: "dynamic", at });
       return;
     }
   }
@@ -269,7 +272,9 @@ function call(state: State, ctx: Ctx, node: Node): void {
   if (owner.kind === "http") {
     if (HTTP_METHODS.has(method) || method === "request" || method === "stream") {
       owner.made.used = true;
-      push(state, httpFact(ctx, node, method, owner));
+      const fact = httpFact(ctx, node, method, owner);
+      if (fact !== undefined) push(state, fact);
+      else state.facts.push({ fact: "unread", kind: "http", detail: `${callee.text()}(...)`, reason: "dynamic", at });
     }
     return;
   }

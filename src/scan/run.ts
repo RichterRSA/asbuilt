@@ -19,6 +19,7 @@ import { pythonAzureFunctions } from "../extract/python-azure-functions.ts";
 import { type Fact, sortFacts } from "../facts/fact.ts";
 import { guardedReader, MAX_FILE_BYTES } from "../files.ts";
 import { tryGit } from "../git.ts";
+import { isSourceFile } from "./blind.ts";
 import { type Diff, diff } from "./diff.ts";
 import { otherRepos, underRepo } from "./repos.ts";
 import { buildScan, type Scan } from "./scan.ts";
@@ -39,7 +40,14 @@ export const BUILT_INS: readonly Extractor[] = [
   outbound,
 ];
 
-export type Extraction = { files: string[]; facts: Fact[]; covers: Coverage[]; warnings: string[]; commit?: string };
+export type Extraction = {
+  files: string[];
+  facts: Fact[];
+  covers: Coverage[];
+  warnings: string[];
+  lines?: Record<string, number>;
+  commit?: string;
+};
 
 /**
  * Which extractors run: the given ones (the built-ins by default), and with `programs`, those the design declares.
@@ -97,8 +105,14 @@ export async function extractRepo(root: string, extractors: readonly Extractor[]
     for (const cover of result.covers) covers.push({ ...cover, by: cover.by ?? extractor.id });
     warnings.push(...(result.warnings ?? []));
   }
+  const lines: Record<string, number> = {};
+  for (const file of files) {
+    if (!cache.has(file) && !isSourceFile(file)) continue;
+    const text = await read(file).catch(() => "");
+    lines[file] = text.length === 0 ? 0 : text.split("\n").length;
+  }
   const commit = tryGit(root, ["rev-parse", "--short", "HEAD"]);
-  const extraction: Extraction = { files, facts: sortFacts(facts), covers, warnings };
+  const extraction: Extraction = { files, facts: sortFacts(facts), covers, warnings, lines };
   if (commit !== undefined) extraction.commit = commit.trim();
   return extraction;
 }
@@ -113,8 +127,8 @@ export async function scanRepo(
   options: ExtractOptions | readonly Extractor[] = {},
 ): Promise<Scan> {
   const chosen: ExtractOptions = isExtractors(options) ? { extractors: options } : options;
-  const { files, facts, covers, commit, warnings, absent } = await extractRepos(root, design, chosen);
-  const scan = buildScan(design, files, facts, covers);
+  const { files, facts, covers, commit, warnings, absent, lines } = await extractRepos(root, design, chosen);
+  const scan = buildScan(design, files, facts, covers, lines);
   if (commit !== undefined) scan.commit = commit;
   if (absent.length > 0) scan.absent = absent;
   if (warnings.length > 0) scan.warnings = warnings;
@@ -136,6 +150,7 @@ export async function extractRepos(
   const facts = [...primary.facts];
   const covers = [...primary.covers];
   const warnings = [...primary.warnings];
+  const lines: Record<string, number> = { ...primary.lines };
   const absent: string[] = [];
   for (const id of otherRepos(design)) {
     const dir = options.repos?.[id];
@@ -148,9 +163,10 @@ export async function extractRepos(
     files.push(...other.files);
     facts.push(...other.facts);
     covers.push(...other.covers);
+    Object.assign(lines, other.lines);
     warnings.push(...other.warnings.map((warning) => `Repo ${id}: ${warning}`));
   }
-  const extraction = { files, facts: sortFacts(facts), covers, warnings, absent };
+  const extraction = { files, facts: sortFacts(facts), covers, warnings, lines, absent };
   return primary.commit === undefined ? extraction : { ...extraction, commit: primary.commit };
 }
 

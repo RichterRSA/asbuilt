@@ -1,7 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { Design } from "../design/check.ts";
-import { prismaEnums, prismaModelDetails, prismaProvider } from "../extract/prisma-schema.ts";
+import { prismaEnums, prismaProvider, prismaSchemaDetails } from "../extract/prisma-schema.ts";
+import { sqlTableDetails } from "./sql-schema.ts";
 
 export type MapTableField = {
   name: string;
@@ -33,25 +34,25 @@ export type MapDatastoreSchema = {
 
 const SKIP_DIRS = new Set(["node_modules", ".git", "dist", ".next"]);
 
-/** Reads `.prisma` files in `root` and maps parsed table schemas, enums, and provider to matching datastores. */
+/** Reads `.prisma` and `.sql` files in `root` and maps parsed table schemas, enums, and provider to matching datastores. */
 export async function readRepoSchemas(root: string, design: Design): Promise<Record<string, MapDatastoreSchema>> {
-  const prismaFiles = await findPrismaFiles(root);
-  if (prismaFiles.length === 0) return {};
+  const { prismaFiles, sqlFiles } = await findSchemaFiles(root);
+  if (prismaFiles.length === 0 && sqlFiles.length === 0) return {};
 
-  const parsedModels = [];
+  const prismaTexts: string[] = [];
   const allEnums: Record<string, string[]> = {};
   let provider: string | undefined;
 
-  for (const file of prismaFiles) {
+  for (const file of prismaFiles.sort()) {
     const text = await readFile(file, "utf8");
-    parsedModels.push(...prismaModelDetails(text));
+    prismaTexts.push(text);
     Object.assign(allEnums, prismaEnums(text));
     provider ??= prismaProvider(text);
   }
-  if (parsedModels.length === 0) return {};
 
+  const parsedModels = prismaTexts.length > 0 ? prismaSchemaDetails(prismaTexts) : [];
   const modelNames = new Set(parsedModels.map((m) => m.name));
-  const tables: MapTableSchema[] = parsedModels.map((model) => {
+  const prismaTables: MapTableSchema[] = parsedModels.map((model) => {
     const fields: MapTableField[] = [];
     const relations: MapTableRelation[] = [];
 
@@ -82,38 +83,62 @@ export async function readRepoSchemas(root: string, design: Design): Promise<Rec
     return { table: model.table, model: model.name, fields, relations };
   });
 
-  const tableNames = new Set(tables.map((t) => t.table));
-  const result: Record<string, MapDatastoreSchema> = {};
+  const sqlTexts: string[] = [];
+  for (const file of sqlFiles.sort()) {
+    sqlTexts.push(await readFile(file, "utf8"));
+  }
+  const sqlTables = sqlTexts.length > 0 ? sqlTableDetails(sqlTexts) : [];
+  if (prismaTables.length === 0 && sqlTables.length === 0) return {};
 
+  const prismaTableNames = new Set(prismaTables.map((t) => t.table));
+  const sqlTableNames = new Set(sqlTables.flatMap((t) => [t.table, t.table.split(".").pop() ?? t.table]));
+  const relationalIds = Object.entries(design.system.datastores ?? {})
+    .filter(([, ds]) => ds.kind === "relational")
+    .map(([id]) => id);
+
+  const result: Record<string, MapDatastoreSchema> = {};
   for (const [id, datastore] of Object.entries(design.system.datastores ?? {})) {
+    const collections = Object.keys(datastore.collections ?? {});
     const hasPrismaDetect = (datastore.detect ?? []).some(
       (d) => "package" in d && d.package === "pkg:npm/@prisma/client",
     );
-    const hasOverlap = Object.keys(datastore.collections ?? {}).some((c) => tableNames.has(c));
-    if (hasPrismaDetect || hasOverlap) {
-      const entry: MapDatastoreSchema = { tables };
+    const hasPrismaOverlap = collections.some((c) => prismaTableNames.has(c));
+    if (prismaTables.length > 0 && (hasPrismaDetect || hasPrismaOverlap)) {
+      const entry: MapDatastoreSchema = { tables: prismaTables };
       if (Object.keys(allEnums).length > 0) entry.enums = allEnums;
       if (provider !== undefined) entry.provider = provider;
       result[id] = entry;
+      continue;
+    }
+    const hasSqlOverlap = collections.some((c) => sqlTableNames.has(c) || sqlTableNames.has(c.split(".").pop() ?? c));
+    const singleRelational = relationalIds.length === 1 && datastore.kind === "relational";
+    if (sqlTables.length > 0 && (hasSqlOverlap || singleRelational)) {
+      result[id] = { tables: sqlTables };
     }
   }
   return result;
 }
 
-async function findPrismaFiles(dir: string): Promise<string[]> {
-  const found: string[] = [];
-  try {
-    const entries = await readdir(dir, { withFileTypes: true });
-    for (const entry of entries) {
-      if (entry.isDirectory()) {
-        if (SKIP_DIRS.has(entry.name)) continue;
-        found.push(...(await findPrismaFiles(join(dir, entry.name))));
-      } else if (entry.isFile() && entry.name.endsWith(".prisma")) {
-        found.push(join(dir, entry.name));
+async function findSchemaFiles(dir: string): Promise<{ prismaFiles: string[]; sqlFiles: string[] }> {
+  const prismaFiles: string[] = [];
+  const sqlFiles: string[] = [];
+  const visit = async (cur: string) => {
+    try {
+      const entries = await readdir(cur, { withFileTypes: true });
+      for (const entry of entries) {
+        if (entry.isDirectory()) {
+          if (SKIP_DIRS.has(entry.name)) continue;
+          await visit(join(cur, entry.name));
+        } else if (entry.isFile()) {
+          if (entry.name.endsWith(".prisma")) prismaFiles.push(join(cur, entry.name));
+          else if (entry.name.endsWith(".sql") && !entry.name.endsWith(".down.sql"))
+            sqlFiles.push(join(cur, entry.name));
+        }
       }
+    } catch {
+      // Unreadable directories are skipped.
     }
-  } catch {
-    return found;
-  }
-  return found;
+  };
+  await visit(dir);
+  return { prismaFiles, sqlFiles };
 }

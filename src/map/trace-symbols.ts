@@ -31,6 +31,7 @@ export type SymbolTracer = {
     startLine: number,
     endLine: number | undefined,
   ) => string | undefined;
+  callerSummary?: (file: string, fnName: string) => { callers: number; via: string[] };
 };
 
 const MAX_LINE = 1_000_000;
@@ -76,7 +77,62 @@ export async function buildSymbolTracer(
       const info = fileInfos.get(file);
       return info === undefined ? undefined : findEntryFn(info, handlerName, startLine, endLine);
     },
+    callerSummary(file, fnName) {
+      return summarizeCallers(fileInfos, file, fnName);
+    },
   };
+}
+
+function summarizeCallers(
+  fileInfos: ReadonlyMap<string, FileInfo>,
+  targetFile: string,
+  targetFn: string,
+): { callers: number; via: string[] } {
+  const direct = (file: string, fnName: string): { file: string; fn: string }[] => {
+    const out: { file: string; fn: string }[] = [];
+    for (const [callerFile, info] of fileInfos) {
+      const localNames = new Set<string>();
+      if (callerFile === file) localNames.add(fnName);
+      for (const [local, imp] of info.imports) {
+        if (imp.file === file && (imp.exportedName === fnName || imp.exportedName === "default")) {
+          localNames.add(local);
+        }
+      }
+      if (localNames.size === 0) continue;
+      for (const [callerFn, fnInfo] of info.functions) {
+        if (callerFile === file && callerFn === fnName) continue;
+        for (const name of localNames) {
+          if (fnInfo.refs.has(name)) {
+            out.push({ file: callerFile, fn: callerFn });
+            break;
+          }
+        }
+      }
+    }
+    return out;
+  };
+  const seen = new Set<string>([`${targetFile}\u0000${targetFn}`]);
+  const hop1 = direct(targetFile, targetFn);
+  const via: string[] = [];
+  const queue: { file: string; fn: string; depth: number }[] = [];
+  for (const c of hop1) {
+    const k = `${c.file}\u0000${c.fn}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    if (via.length < 4 && !via.includes(c.fn)) via.push(c.fn);
+    queue.push({ ...c, depth: 1 });
+  }
+  let total = hop1.length;
+  for (const cur of queue) {
+    if (cur.depth >= 2) continue;
+    for (const c of direct(cur.file, cur.fn)) {
+      const k = `${c.file}\u0000${c.fn}`;
+      if (seen.has(k)) continue;
+      seen.add(k);
+      total++;
+    }
+  }
+  return { callers: total, via };
 }
 
 function analyzeFile(parsed: Parsed, known: ReadonlySet<string>, aliases: Aliases): FileInfo {

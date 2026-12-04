@@ -23,9 +23,10 @@ export function resolveImport(
   known: ReadonlySet<string>,
   aliases: Aliases = [],
 ): string | undefined {
-  if (specifier.startsWith(".")) return fileAt(posix.join(posix.dirname(from), specifier), known);
+  const clean = specifier.split(/[?#]/)[0] ?? specifier;
+  if (clean.startsWith(".")) return fileAt(posix.join(posix.dirname(from), clean), known);
   for (const alias of aliases) {
-    const matched = matchOf(alias, specifier);
+    const matched = matchOf(alias, clean);
     if (matched === undefined) continue;
     for (const target of alias.targets) {
       const found = fileAt(target.replace("*", matched), known);
@@ -63,6 +64,7 @@ function fileAt(path: string, known: ReadonlySet<string>): string | undefined {
 
 const Config = z.object({
   extends: z.unknown().optional(),
+  references: z.array(z.object({ path: z.string() })).optional(),
   compilerOptions: z
     .object({ baseUrl: z.string().optional(), paths: z.record(z.string(), z.array(z.string())).optional() })
     .optional(),
@@ -70,24 +72,49 @@ const Config = z.object({
 
 /**
  * The aliases of the package in `dir` (`""` for the root): `compilerOptions.paths` of its `tsconfig.json`, else its
- * `jsconfig.json`, or of a file either extends by a relative path. The nearest config with `paths` gives them, against
- * its own `baseUrl`, or its own folder when it has none. A key without `*` matches only itself.
+ * `jsconfig.json`, or of a file either extends or references by a relative path. A config with `baseUrl` and no `paths`
+ * adds a catch-all `*` alias under `baseUrl`. A key without `*` matches only itself.
  */
 export async function readAliases(input: ExtractInput, dir: string): Promise<Aliases> {
   const files = new Set(input.files);
-  let config = [`${dir}tsconfig.json`, `${dir}jsconfig.json`].find((file) => files.has(file));
-  for (let depth = 0; config !== undefined && depth < 8; depth++) {
-    const parsed = Config.safeParse(parseJsonc(await input.read(config)));
-    if (!parsed.success) return [];
-    const { paths, baseUrl } = parsed.data.compilerOptions ?? {};
-    const folder = posix.dirname(config);
-    if (paths !== undefined) return aliasesOf(paths, posix.join(folder, baseUrl ?? "."));
-    const next = parsed.data.extends;
-    if (typeof next !== "string" || !next.startsWith(".")) return [];
+  const config = [`${dir}tsconfig.json`, `${dir}jsconfig.json`].find((file) => files.has(file));
+  if (config === undefined) return [];
+  const aliases = await readConfigAliases(input, files, config, 0, new Set());
+  return [...aliases].sort((a, b) => b.prefix.length - a.prefix.length);
+}
+
+async function readConfigAliases(
+  input: ExtractInput,
+  files: ReadonlySet<string>,
+  config: string,
+  depth: number,
+  seen: Set<string>,
+): Promise<Alias[]> {
+  if (depth >= 8 || seen.has(config)) return [];
+  seen.add(config);
+  const parsed = Config.safeParse(parseJsonc(await input.read(config)));
+  if (!parsed.success) return [];
+  const { paths, baseUrl } = parsed.data.compilerOptions ?? {};
+  const folder = posix.dirname(config);
+  const base = posix.join(folder, baseUrl ?? ".");
+  if (paths !== undefined) return [...aliasesOf(paths, base)];
+
+  const collected: Alias[] = [];
+  const next = parsed.data.extends;
+  if (typeof next === "string" && next.startsWith(".")) {
     const path = posix.join(folder, next);
-    config = [path, `${path}.json`].find((file) => files.has(file));
+    const target = [path, `${path}.json`].find((file) => files.has(file));
+    if (target !== undefined) collected.push(...(await readConfigAliases(input, files, target, depth + 1, seen)));
   }
-  return [];
+  for (const ref of parsed.data.references ?? []) {
+    const path = posix.join(folder, ref.path);
+    const target = [path, `${path}.json`, posix.join(path, "tsconfig.json")].find((file) => files.has(file));
+    if (target !== undefined) collected.push(...(await readConfigAliases(input, files, target, depth + 1, seen)));
+  }
+  if (baseUrl !== undefined) {
+    collected.push({ prefix: "", suffix: "", wildcard: true, targets: [posix.join(base, "*")] });
+  }
+  return collected;
 }
 
 function aliasesOf(paths: Record<string, string[]>, base: string): Aliases {

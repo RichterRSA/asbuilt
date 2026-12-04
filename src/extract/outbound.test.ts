@@ -9,6 +9,10 @@ function memory(files: Record<string, string>): ExtractInput {
 
 function show(fact: Fact): string {
   if (fact.fact === "env") return `env ${fact.name} @${fact.at.line}`;
+  if (fact.fact === "unread") {
+    const param = fact.fn !== undefined && fact.param !== undefined ? ` ${fact.fn}(${fact.param})` : "";
+    return `unread ${fact.reason ?? ""}${param} ${fact.detail} @${fact.at.line}`;
+  }
   if (fact.fact !== "http") return fact.fact;
   const url = "literal" in fact.url ? fact.url.literal : `$${String(fact.url.env)}${fact.url.path ?? ""}`;
   return `${fact.method ?? "-"} ${url} @${fact.at.line}`;
@@ -53,6 +57,8 @@ describe("outbound", () => {
       "GET https://api.github.com{} @5",
       "GET $PAY_URL/charges @6",
       "env PAY_URL @6",
+      "unread parameter f(url) fetch(url) @7",
+      "unread dynamic fetch(`${config.erp.url}${path}`) @8",
     ]);
   });
 

@@ -1,6 +1,7 @@
 import { createRequire } from "node:module";
 import type { ElkExtendedEdge, ElkNode } from "elkjs";
 import type { MapEdge, MapGroup, MapPoint, MapView } from "./model.ts";
+import { formatEdgePill } from "./model-helpers.ts";
 
 const require = createRequire(import.meta.url);
 
@@ -193,9 +194,7 @@ function offsetReversedPath(pts: readonly MapPoint[], offset: number): MapPoint[
 }
 
 function edgePillText(e: MapEdge): string | undefined {
-  const count = (e.routes?.length ?? 0) + (e.calls?.length ?? 0);
-  if (e.via !== undefined) return count > 0 ? `${e.via} · ${count}` : e.via;
-  return count > 0 ? `${count}` : undefined;
+  return formatEdgePill(e);
 }
 
 function pointOnLongestSegment(pts: readonly MapPoint[], t: number): MapPoint {

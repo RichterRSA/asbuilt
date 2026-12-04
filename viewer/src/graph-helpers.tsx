@@ -1,4 +1,64 @@
-import type { MapEdge, MapNode, MapPoint, MapView } from "./types.ts";
+import type { MapEdge, MapNode, MapPoint, MapView, ServiceBlind } from "./types.ts";
+
+export function isServiceBlindBannerWorthy(b: ServiceBlind): boolean {
+  return (
+    (b.lines >= 150 && b.coverage < 0.5) ||
+    (b.roots?.length ?? 0) > 0 ||
+    (b.unreadCode?.length ?? 0) > 0 ||
+    (b.unreadCalls?.some((c) => (c.callers ?? 0) >= 5) ?? false)
+  );
+}
+
+export function formatViewerEdgePill(e: MapEdge): string | undefined {
+  const fwdCount = (e.routes?.length ?? 0) + (e.calls?.length ?? 0);
+  if (e.bidirectional !== true || e.reverse === undefined) {
+    if (e.via !== undefined) return fwdCount > 0 ? `${e.via} · ${fwdCount}` : e.via;
+    return fwdCount > 0 ? `${fwdCount}` : undefined;
+  }
+  const revCount = (e.reverse.routes?.length ?? 0) + (e.reverse.calls?.length ?? 0);
+  const count = fwdCount + revCount;
+  if (e.via !== undefined && e.reverse.via !== undefined && e.via !== e.reverse.via) {
+    return `${e.via} ↔ ${e.reverse.via}`;
+  }
+  const via = e.via ?? e.reverse.via;
+  if (via !== undefined) return count > 0 ? `${via} · ${count} ↔` : `${via} ↔`;
+  return count > 0 ? `${count} ↔` : "↔";
+}
+
+export function renderArrowMarkers() {
+  return (
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge)" />
+      </marker>
+      <marker id="arrow-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+        <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge-active)" />
+      </marker>
+      <marker
+        id="arrow-start"
+        viewBox="0 0 10 10"
+        refX="9"
+        refY="5"
+        markerWidth="6"
+        markerHeight="6"
+        orient="auto-start-reverse"
+      >
+        <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge)" />
+      </marker>
+      <marker
+        id="arrow-start-active"
+        viewBox="0 0 10 10"
+        refX="9"
+        refY="5"
+        markerWidth="6"
+        markerHeight="6"
+        orient="auto-start-reverse"
+      >
+        <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge-active)" />
+      </marker>
+    </defs>
+  );
+}
 
 export function computeRepoBoxes(
   view: MapView,
@@ -140,10 +200,25 @@ export function renderSemanticNode(n: MapNode, stateColor: string | undefined) {
   if (n.kind === "service") {
     const titleY = twoLines ? h / 2 - 16 : h / 2 - 8;
     const subY = twoLines ? h / 2 + 17 : h / 2 + 10;
+    const blindLabel =
+      n.blind !== undefined && isServiceBlindBannerWorthy(n.blind)
+        ? n.blind.lines > 0
+          ? `⚠ ${Math.round(n.blind.coverage * 100)}%`
+          : "⚠ blind"
+        : null;
+    const blindW = blindLabel !== null ? blindLabel.length * 6.2 + 10 : 0;
     return (
       <g>
         <rect class="node-card node-shape-service" width={w} height={h} rx={18} />
         {stateColor !== undefined && <circle cx={w - 16} cy={16} r={4.5} fill={stateColor} />}
+        {blindLabel !== null && (
+          <g transform="translate(10, 8)">
+            <rect class="node-blind-bg" width={blindW} height={16} />
+            <text class="node-blind-text" x={blindW / 2} y={11.5} text-anchor="middle">
+              {blindLabel}
+            </text>
+          </g>
+        )}
         <text class="node-title" x={w / 2} y={titleY} text-anchor="middle">
           {titleLines.map((line, i) => (
             <tspan key={line} x={w / 2} dy={i === 0 ? 0 : 16}>
@@ -239,11 +314,11 @@ export function edgePath(
   isBidirectional = false,
   useRouted = true,
 ) {
-  if (edge.fromField !== undefined || edge.toField !== undefined) {
-    return erEdgePath(fp, fn, tp, tn, edge);
-  }
   if (useRouted && edge.points !== undefined && edge.points.length >= 2) {
     return orthogonalPath(edge.points);
+  }
+  if (edge.fromField !== undefined || edge.toField !== undefined) {
+    return erEdgePath(fp, fn, tp, tn, edge);
   }
   const fc = { x: fp.x + fn.width / 2, y: fp.y + fn.height / 2 };
   const tc = { x: tp.x + tn.width / 2, y: tp.y + tn.height / 2 };

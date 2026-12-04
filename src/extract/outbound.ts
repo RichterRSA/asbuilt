@@ -60,9 +60,9 @@ async function extract(input: ExtractInput): Promise<Extracted> {
       }
     });
     const consts = hasFetch ? constants(parsed) : new Map<string, Node>();
-    walk(parsed.result.program, (node) => {
+    walkWithFn(parsed.result.program, undefined, (node, fnCtx) => {
       if (hasFetch) {
-        const call = fetchCall(node, consts, parsed);
+        const call = fetchCall(node, consts, parsed, fnCtx);
         if (call !== undefined) facts.push(call);
       }
       if (hasEnv) facts.push(...envReads(node, configLike, parsed));
@@ -111,20 +111,89 @@ function constants(parsed: Parsed): Map<string, Node> {
   return found;
 }
 
-function fetchCall(node: Node, consts: Map<string, Node>, parsed: Parsed): FactOf<"http"> | undefined {
+type FnContext = { name?: string; params: ReadonlySet<string> };
+
+function paramNames(params: unknown): Set<string> {
+  const names = new Set<string>();
+  if (!Array.isArray(params)) return names;
+  for (const p of params) {
+    if (!isNode(p)) continue;
+    const id = p.type === "AssignmentPattern" ? child(p, "left") : p;
+    const name = nameOf(id);
+    if (name !== undefined) names.add(name);
+  }
+  return names;
+}
+
+function walkWithFn(
+  value: unknown,
+  fnCtx: FnContext | undefined,
+  visit: (node: Node, fnCtx: FnContext | undefined) => void,
+  namedHint?: string,
+): void {
+  if (Array.isArray(value)) {
+    for (const item of value) walkWithFn(item, fnCtx, visit);
+    return;
+  }
+  if (!isNode(value)) return;
+  let nextCtx = fnCtx;
+  if (
+    value.type === "FunctionDeclaration" ||
+    value.type === "FunctionExpression" ||
+    value.type === "ArrowFunctionExpression"
+  ) {
+    const fnName = nameOf(child(value, "id")) ?? namedHint;
+    nextCtx = { ...(fnName === undefined ? {} : { name: fnName }), params: paramNames(value.params) };
+  }
+  visit(value, nextCtx);
+  const childHint =
+    value.type === "VariableDeclarator"
+      ? nameOf(child(value, "id"))
+      : value.type === "MethodDefinition" || value.type === "Property"
+        ? nameOf(child(value, "key"))
+        : undefined;
+  for (const key in value) {
+    if (key === "parent") continue;
+    const childNode = value[key];
+    if (typeof childNode === "object" && childNode !== null) {
+      walkWithFn(childNode, nextCtx, visit, key === "init" || key === "value" ? childHint : undefined);
+    }
+  }
+}
+
+function fetchCall(
+  node: Node,
+  consts: Map<string, Node>,
+  parsed: Parsed,
+  fnCtx: FnContext | undefined,
+): FactOf<"http"> | FactOf<"unread"> | undefined {
   if (node.type !== "CallExpression" || !Array.isArray(node.arguments)) return undefined;
   const callee = child(node, "callee");
   if (nameOf(callee) !== "fetch" && memberName(callee) !== "fetch") return undefined;
   const [first, options] = node.arguments;
   if (!isNode(first)) return undefined;
+  const at = { file: parsed.file, line: parsed.line(node.start) };
   const url = urlOf(first, consts, 0);
-  if (url === undefined) return undefined;
+  if (url === undefined) {
+    const raw = parsed.text.slice(first.start, Math.min(first.end, first.start + 60)).replace(/\s+/g, " ");
+    const argName = first.type === "Identifier" ? nameOf(first) : undefined;
+    const isParam = argName !== undefined && (fnCtx?.params.has(argName) ?? false);
+    return {
+      fact: "unread",
+      kind: "http",
+      detail: `fetch(${raw})`,
+      reason: isParam ? "parameter" : "dynamic",
+      ...(isParam && fnCtx?.name !== undefined ? { fn: fnCtx.name } : {}),
+      ...(isParam && argName !== undefined ? { param: argName } : {}),
+      at,
+    };
+  }
   const method = isNode(options) && options.type === "ObjectExpression" ? methodOf(options) : undefined;
   return {
     fact: "http",
     method: method ?? "GET",
     url,
-    at: { file: parsed.file, line: parsed.line(node.start) },
+    at,
   };
 }
 

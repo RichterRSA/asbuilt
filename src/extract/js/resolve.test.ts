@@ -41,6 +41,39 @@ describe("resolveImport", () => {
     expect(await readAliases(memory({}), "api/")).toEqual([]);
     expect(await readAliases(memory({ "api/jsconfig.json": "{ nope" }), "api/")).toEqual([]);
   });
+
+  it("follows tsconfig references, supports baseUrl-only, and strips ?query suffixes", async () => {
+    const aliases = await readAliases(
+      memory({
+        "web/tsconfig.json": JSON.stringify({
+          files: [],
+          references: [{ path: "./tsconfig.app.json" }],
+        }),
+        "web/tsconfig.app.json": JSON.stringify({
+          compilerOptions: {
+            baseUrl: ".",
+            paths: { "@/*": ["./src/*"] },
+          },
+        }),
+      }),
+      "web/",
+    );
+    const known = new Set(["web/src/components/JobRow.tsx", "web/src/worker.ts"]);
+    expect(resolveImport("web/src/main.tsx", "@/components/JobRow", known, aliases)).toBe(
+      "web/src/components/JobRow.tsx",
+    );
+    expect(resolveImport("web/src/main.tsx", "./worker?worker", known, aliases)).toBe("web/src/worker.ts");
+
+    const baseOnly = await readAliases(
+      memory({
+        "web/tsconfig.json": JSON.stringify({ compilerOptions: { baseUrl: "src" } }),
+      }),
+      "web/",
+    );
+    expect(resolveImport("web/src/main.tsx", "components/JobRow", known, baseOnly)).toBe(
+      "web/src/components/JobRow.tsx",
+    );
+  });
 });
 
 describe("parseJsonc", () => {

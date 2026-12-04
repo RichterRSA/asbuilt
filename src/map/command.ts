@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import type { Design } from "../design/check.ts";
+import { enrichBlindCalls } from "../scan/blind-report.ts";
 import { diff } from "../scan/diff.ts";
 import { checkouts, otherRepos } from "../scan/repos.ts";
 import { extractRepos } from "../scan/run.ts";
@@ -57,9 +58,10 @@ export async function mapCommand(
     const graph = joinGraphs(graphs);
     const settings = await readRepoSettings([root, ...Object.values(repos)]);
     const trace = { ...(options.depth !== undefined ? { maxDepth: options.depth } : {}), settings };
+    const scan = buildScan(design, extracted.files, extracted.facts, extracted.covers, extracted.lines);
+    if (extracted.absent.length > 0) scan.absent = extracted.absent;
+    enrichBlindCalls(scan.services, tracer);
     if (options.diff) {
-      const scan = buildScan(design, extracted.files, extracted.facts, extracted.covers);
-      if (extracted.absent.length > 0) scan.absent = extracted.absent;
       html = await renderMapAsync(design, {
         diff: diff(design, scan),
         scan,
@@ -70,7 +72,7 @@ export async function mapCommand(
         trace,
       });
     } else {
-      html = await renderMapAsync(design, { facts: extracted.facts, tracer, graph, schemas, trace });
+      html = await renderMapAsync(design, { scan, facts: extracted.facts, tracer, graph, schemas, trace });
     }
   }
   if (options.out !== undefined) {

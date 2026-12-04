@@ -11,11 +11,12 @@ import {
   shortName,
   tableLabel,
 } from "./kinds.ts";
-import type { MapFlow, MapFlowStep } from "./types.ts";
+import type { MapFlow, MapFlowStep, ServiceBlind } from "./types.ts";
 
 type Props = {
   flows: readonly MapFlow[];
   serviceId: string;
+  blind?: ServiceBlind | undefined;
   selectedFlowId: string | null;
   fullTrace: boolean;
   onSelectFlow: (id: string) => void;
@@ -27,6 +28,7 @@ type Props = {
 export function ProcessesView({
   flows,
   serviceId,
+  blind,
   selectedFlowId,
   fullTrace,
   onSelectFlow,
@@ -93,8 +95,36 @@ export function ProcessesView({
 
   if (serviceFlows.length === 0) {
     return (
-      <div style={{ padding: "28px", color: "var(--text-muted)" }}>
-        No traced processes for service <strong>{serviceId}</strong>.
+      <div style={{ padding: "28px", color: "var(--text-muted)", maxWidth: "680px" }}>
+        <div>
+          No traced processes for service <strong>{serviceId}</strong>.
+        </div>
+        {blind !== undefined && (
+          <div class="mono-box" style={{ marginTop: "12px", display: "flex", flexDirection: "column", gap: "6px" }}>
+            <strong style={{ color: "var(--text)" }}>What asbuilt couldn&apos;t see</strong>
+            {(blind.roots ?? []).map((r) => (
+              <div key={r.file}>
+                <code>{r.file}</code> reaches {r.files} files ({r.lines} lines), none is an entry point asbuilt knows.
+              </div>
+            ))}
+            {(blind.unreadCode ?? []).map((u) => (
+              <div key={u.language}>
+                {u.lines} lines of {u.language} ({u.files} files) that no extractor reads.
+              </div>
+            ))}
+            {(blind.unreadCalls ?? []).slice(0, 5).map((c, i) => (
+              <div key={`${c.file}-${c.line}-${i}`}>
+                {c.file}:{c.line} {c.detail} ({c.reason ?? "unread"}
+                {c.callers ? `, reached from ${c.callers} calls` : ""})
+              </div>
+            ))}
+            {blind.unresolvedImports !== undefined && (
+              <div>
+                {blind.unresolvedImports.count} unresolved imports (e.g. {blind.unresolvedImports.examples.join(", ")}).
+              </div>
+            )}
+          </div>
+        )}
       </div>
     );
   }
@@ -105,6 +135,11 @@ export function ProcessesView({
     <div class="processes-wrap">
       <aside class="proc-sidebar">
         <div class="proc-side-head">
+          {blind !== undefined && (
+            <div class="mono-box" style={{ fontSize: "11px", marginBottom: "6px" }}>
+              ⚠ {Math.round(blind.coverage * 100)}% of {blind.lines} lines reachable from entry points
+            </div>
+          )}
           <input
             class="proc-search"
             type="search"

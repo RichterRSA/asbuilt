@@ -2,7 +2,14 @@ import type { Design } from "../design/check.ts";
 import type { Diff, DiffItem } from "../scan/diff.ts";
 import type { ScanConnection } from "../scan/scan.ts";
 import type { MapEdge, MapEndpoint, MapNode, MapNodeCounts, MapView } from "./model.ts";
-import { buildBoundaryNode, collectServiceEndpoints, type DiffIndex, makeEdge, makeNode } from "./model-helpers.ts";
+import {
+  buildBoundaryNode,
+  collectServiceEndpoints,
+  type DiffIndex,
+  makeEdge,
+  makeNode,
+  mergeBidirectionalEdges,
+} from "./model-helpers.ts";
 
 /** Builds a focused internal view for a single service, collapsing >4 collection fan-outs. */
 export function buildServiceView(
@@ -160,7 +167,12 @@ export function buildServiceView(
     }
   }
 
-  const view: MapView = { id: `service:${serviceId}`, title: service?.name ?? serviceId, nodes, edges };
+  const view: MapView = {
+    id: `service:${serviceId}`,
+    title: service?.name ?? serviceId,
+    nodes,
+    edges: mergeBidirectionalEdges(edges),
+  };
   if (service?.about !== undefined) view.subtitle = service.about;
   else if (service !== undefined) view.subtitle = service.kind;
   return view;

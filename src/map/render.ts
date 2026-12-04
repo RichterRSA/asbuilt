@@ -35,7 +35,7 @@ export async function renderMapAsync(design: Design, diffOrOptions?: Diff | MapB
   }
   const datastores: Record<string, MapView> = {};
   for (const [id, view] of Object.entries(raw.views.datastores)) {
-    datastores[id] = layoutErView(view);
+    datastores[id] = view.edges.length > 0 ? await layoutElkView(view) : layoutErView(view);
   }
   return renderHtml({
     ...raw,

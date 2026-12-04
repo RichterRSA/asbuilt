@@ -2,7 +2,18 @@ import { builtinModules } from "node:module";
 import type { Fact } from "../facts/fact.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
 import { coveredRoots, repoPackages } from "./js/packages.ts";
-import { child, isNode, JS_FILE, type Node, nameOf, type Parsed, parse, stringOf, walk } from "./js/parse.ts";
+import {
+  child,
+  isNode,
+  JS_FILE,
+  type Node,
+  nameOf,
+  type Parsed,
+  parse,
+  stringOf,
+  TEST_FILE,
+  walk,
+} from "./js/parse.ts";
 import { type Aliases, isAliased, readAliases, resolveImport } from "./js/resolve.ts";
 
 /**
@@ -65,6 +76,9 @@ function specifierOf(node: Node): string | undefined {
 
 type Context = { workspace: ReadonlyMap<string, string>; known: ReadonlySet<string>; aliases: Aliases };
 
+const ASSET_EXT =
+  /\.(?:css|scss|sass|less|styl|svg|png|jpe?g|gif|webp|avif|ico|woff2?|ttf|eot|otf|json|wasm|mp3|mp4|pdf)(?:[?#].*)?$/i;
+
 function factFor(
   specifier: string,
   parsed: Parsed,
@@ -75,7 +89,10 @@ function factFor(
   // A bare specifier may still be a file through a catch-all alias (`"*": ["*", "node_modules/*"]`); if not, a package.
   const to = resolveImport(parsed.file, specifier, known, aliases);
   if (to !== undefined) return to === parsed.file ? undefined : { fact: "import", to, at };
-  if (specifier.startsWith(".") || isAliased(specifier, aliases)) return undefined;
+  if (specifier.startsWith(".") || isAliased(specifier, aliases)) {
+    if (TEST_FILE.test(parsed.file) || ASSET_EXT.test(specifier)) return undefined;
+    return { fact: "unread", kind: "import", detail: specifier, reason: "unresolved", at };
+  }
   if (specifier.startsWith("node:") || specifier.startsWith("/") || specifier.includes(":")) return undefined;
   const name = packageName(specifier);
   if (BUILTIN.has(name)) return undefined;

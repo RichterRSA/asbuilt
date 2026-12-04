@@ -51,8 +51,14 @@ export function covered(split: (file: string) => InRepo, cover: Coverage, file: 
 }
 
 /** A repo's extraction as part of a scan of several: its files, facts and coverage under `<id>:`. */
-export function underRepo<T extends { files: string[]; facts: Fact[]; covers: Coverage[] }>(id: string, found: T): T {
+export function underRepo<
+  T extends { files: string[]; facts: Fact[]; covers: Coverage[]; lines?: Record<string, number> },
+>(id: string, found: T): T {
   const under = (path: string) => `${id}:${path}`;
+  const movedLines =
+    found.lines === undefined
+      ? undefined
+      : Object.fromEntries(Object.entries(found.lines).map(([file, count]) => [under(file), count]));
   return {
     ...found,
     files: found.files.map(under),
@@ -61,6 +67,7 @@ export function underRepo<T extends { files: string[]; facts: Fact[]; covers: Co
       return moved.fact === "import" ? { ...moved, to: under(moved.to) } : moved;
     }),
     covers: found.covers.map((cover) => ({ ...cover, root: under(cover.root) })),
+    ...(movedLines !== undefined ? { lines: movedLines } : {}),
   };
 }
 

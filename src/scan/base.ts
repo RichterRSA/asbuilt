@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Located } from "../design/load.ts";
 import { git, tryGit } from "../git.ts";
+import type { ServiceBlind } from "./blind.ts";
 import { type Change, compareDiffs } from "./change.ts";
 import type { Diff } from "./diff.ts";
 import { checkRepo, type ExtractOptions } from "./run.ts";
@@ -14,6 +15,10 @@ export type BaseChecked =
       base: { ref: string; commit: string; designed: boolean };
       diff: Diff;
       change: Change;
+      /** Blind-spot diagnostics per service on the head scan. */
+      blind?: Record<string, ServiceBlind>;
+      /** Blind-spot diagnostics per service on the base scan, for coverage deltas. */
+      baseBlind?: Record<string, ServiceBlind>;
       /** The head scan's warnings, for people. */
       warnings?: string[];
     };
@@ -50,6 +55,12 @@ export async function checkAgainst(
     const designed = base?.ok === true;
     const change = compareDiffs(base?.ok === true ? base.diff : EMPTY, head.diff);
     const result: BaseChecked = { ok: true, base: { ref, commit, designed }, diff: head.diff, change };
+    const headBlind = collectBlind(head.scan.services);
+    if (Object.keys(headBlind).length > 0) result.blind = headBlind;
+    if (base?.ok === true) {
+      const prevBlind = collectBlind(base.scan.services);
+      if (Object.keys(prevBlind).length > 0) result.baseBlind = prevBlind;
+    }
     if (head.scan.warnings !== undefined) result.warnings = head.scan.warnings;
     return result;
   } finally {
@@ -59,6 +70,14 @@ export async function checkAgainst(
     await rm(parent, { recursive: true, force: true });
     tryGit(root, ["worktree", "prune"]);
   }
+}
+
+function collectBlind(services: Readonly<Record<string, { blind?: ServiceBlind }>>): Record<string, ServiceBlind> {
+  const out: Record<string, ServiceBlind> = {};
+  for (const [id, svc] of Object.entries(services)) {
+    if (svc.blind !== undefined) out[id] = svc.blind;
+  }
+  return out;
 }
 
 /** Whether a change fails the check: drift it adds, designed code it removes, problems it brings. */

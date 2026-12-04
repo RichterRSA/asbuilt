@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import type { Design } from "../design/check.ts";
 import type { ExtractorProgram } from "../design/schema.ts";
-import { FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind } from "../facts/fact.ts";
+import { COVERAGE_KINDS, FACT_KINDS, FACTS_PROTOCOL, Fact, type FactKind } from "../facts/fact.ts";
 import type { Coverage, Extracted, Extractor, Store } from "./extractor.ts";
 
 /** Thrown when an extractor program can't be started, exits non-zero or writes something that isn't the protocol. */
@@ -80,7 +80,7 @@ export function parseOutput(id: string, output: string, files: ReadonlySet<strin
     if ("covers" in value) {
       const cover = coverage(value.covers);
       if (cover === undefined) throw fail(line, 'a coverage line is {"covers":{"kind","root","store"?}}.');
-      if (isKind(cover.kind)) covers.push({ ...cover, kind: cover.kind });
+      if (isCoverageKind(cover.kind)) covers.push({ ...cover, kind: cover.kind });
       else warnings.push(`Extractor ${id} covers a kind of fact asbuilt doesn't know: ${cover.kind}.`);
       return;
     }
@@ -115,6 +115,10 @@ function coverage(value: unknown): { kind: string; root: string; store?: Store }
 
 function isKind(kind: string): kind is FactKind {
   return (FACT_KINDS as readonly string[]).includes(kind);
+}
+
+function isCoverageKind(kind: string): kind is FactKind {
+  return (COVERAGE_KINDS as readonly string[]).includes(kind);
 }
 
 function sortCovers(covers: Coverage[]): Coverage[] {

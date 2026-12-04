@@ -8,11 +8,14 @@ import { GitFailed } from "./git.ts";
 import { initCommand } from "./init/command.ts";
 import { mapCommand } from "./map/command.ts";
 import { checkAgainst, failsCheck, failsDiff } from "./scan/base.ts";
+import type { ServiceBlind } from "./scan/blind.ts";
+import { blindReportLines } from "./scan/blind-report.ts";
 import type { Change } from "./scan/change.ts";
 import { type Diff, type DiffItem, diff, type State } from "./scan/diff.ts";
 import type { Rename } from "./scan/renames.ts";
 import { checkouts, otherRepos } from "./scan/repos.ts";
 import { extractorsFor, extractRepo, scanRepo } from "./scan/run.ts";
+import type { Scan } from "./scan/scan.ts";
 
 const USAGE = `Usage: asbuilt <command> [repo] [--design <dir>] [--repo <id>=<dir>] [--json] [--all] [--no-programs]
 
@@ -215,7 +218,7 @@ async function command(argv: string[]): Promise<number> {
   }
   const result = diff(loaded.design, scan);
   if (values.json === true) console.log(JSON.stringify(result, null, 2));
-  else console.log(report(result, values.all === true));
+  else console.log(report(result, values.all === true, scan));
   return command === "check" && failsDiff(result) ? 1 : 0;
 }
 
@@ -254,7 +257,8 @@ async function checkBase(root: string, ref: string, values: Values, rename: stri
     return 0;
   }
   if (values.json === true) console.log(JSON.stringify(checked, null, 2));
-  else console.log(changeReport(checked.change, checked.base, values.markdown === true));
+  else
+    console.log(changeReport(checked.change, checked.base, values.markdown === true, checked.blind, checked.baseBlind));
   return failsCheck(checked.change) ? 1 : 0;
 }
 
@@ -293,6 +297,8 @@ export function changeReport(
   change: Change,
   base: { ref: string; commit: string; designed: boolean },
   markdown: boolean,
+  blind?: Readonly<Record<string, ServiceBlind>>,
+  baseBlind?: Readonly<Record<string, ServiceBlind>>,
 ): string {
   const failed = failsCheck(change);
   const counts = MOVES.map(([key]) => `${key} ${change[key].length}`).join(", ");
@@ -324,6 +330,14 @@ export function changeReport(
     const how = `\`asbuilt rename --base ${base.ref}\` writes the likely renames into the design.`;
     lines.push("", markdown ? `_${how}_` : how);
   }
+  const blindLines = blindReportLines(blind ?? {}, baseBlind);
+  if (blindLines.length > 0) {
+    if (markdown) {
+      lines.push("", "**What asbuilt couldn't see** (warning only)", "", ...blindLines.map((l) => `- \`${l}\``));
+    } else {
+      lines.push("", "What asbuilt couldn't see (warning only)", ...blindLines.map((l) => `  ${l}`));
+    }
+  }
   return lines.join("\n");
 }
 
@@ -342,7 +356,7 @@ const HEADINGS: [State, string][] = [
 ];
 
 /** The diff for people: drift, planned and problems in full; the rest counted unless `all`. */
-export function report(result: Diff, all: boolean): string {
+export function report(result: Diff, all: boolean, scan?: Scan): string {
   const lines: string[] = [];
   const everything = [...result.items, ...result.connections];
   const count = (state: State) => everything.filter((item) => item.state === state).length;
@@ -360,6 +374,16 @@ export function report(result: Diff, all: boolean): string {
   if (result.problems.length > 0) {
     lines.push("", `Problems (${result.problems.length})`);
     for (const problem of result.problems) lines.push(`  ${problemLine(problem)}`);
+  }
+  if (scan !== undefined) {
+    const blind: Record<string, ServiceBlind> = {};
+    for (const [id, svc] of Object.entries(scan.services)) {
+      if (svc.blind !== undefined) blind[id] = svc.blind;
+    }
+    const blindLines = blindReportLines(blind);
+    if (blindLines.length > 0) {
+      lines.push("", "What asbuilt couldn't see (warning only)", ...blindLines.map((l) => `  ${l}`));
+    }
   }
   return lines.join("\n");
 }

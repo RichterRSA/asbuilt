@@ -4,6 +4,7 @@ import { isPattern, routeKey, routeMatches, specificity } from "../design/routes
 import type { Detect, Endpoint, SOURCES } from "../design/schema.ts";
 import type { Coverage, Store } from "../extract/extractor.ts";
 import type { DataOp, Fact, FactKind, FactOf } from "../facts/fact.ts";
+import { analyzeBlindSpots, type ServiceBlind } from "./blind.ts";
 import { targetsOf } from "./detect.ts";
 import { type Place, placement } from "./place.ts";
 import { covered, repoSplitter } from "./repos.ts";
@@ -40,6 +41,8 @@ export type ScanService = {
   endpoints: Record<string, ScanEndpoint>;
   /** Kinds of fact some extractor looked for in this service's files. */
   checked: FactKind[];
+  /** Blind-spot diagnostics when coverage is low, languages are unread, or calls/imports couldn't be read. */
+  blind?: ServiceBlind;
 };
 
 export type ScanDatastore = {
@@ -70,7 +73,13 @@ export type Scan = {
 };
 
 /** Builds a scan from the facts of a repository's files, placed and named by the design. */
-export function buildScan(design: Design, files: readonly string[], facts: Fact[], covers: Coverage[]): Scan {
+export function buildScan(
+  design: Design,
+  files: readonly string[],
+  facts: Fact[],
+  covers: Coverage[],
+  lines?: Readonly<Record<string, number>>,
+): Scan {
   const { place, conflicts } = placement(design);
   const split = repoSplitter(design);
   const services: Record<string, ScanService> = {};
@@ -157,6 +166,11 @@ export function buildScan(design: Design, files: readonly string[], facts: Fact[
         connect(scan.inner, from, `component:${to.service}/${to.component}`, evidence);
       }
     }
+  }
+  const blindByService = analyzeBlindSpots(design, files, facts, covers, lines, place, split);
+  for (const [id, blind] of Object.entries(blindByService)) {
+    const svc = scan.services[id];
+    if (svc !== undefined) svc.blind = blind;
   }
   return scan;
 }

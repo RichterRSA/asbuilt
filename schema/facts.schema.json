@@ -664,6 +664,74 @@
             "to"
           ],
           "additionalProperties": {}
+        },
+        {
+          "type": "object",
+          "properties": {
+            "fact": {
+              "type": "string",
+              "const": "unread"
+            },
+            "at": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "line": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                },
+                "endLine": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 9007199254740991
+                }
+              },
+              "required": [
+                "file",
+                "line"
+              ],
+              "additionalProperties": false
+            },
+            "by": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string",
+              "enum": [
+                "route",
+                "schedule",
+                "subscribe",
+                "action",
+                "publish",
+                "http",
+                "data",
+                "import"
+              ]
+            },
+            "detail": {
+              "type": "string"
+            },
+            "reason": {
+              "type": "string"
+            },
+            "fn": {
+              "type": "string"
+            },
+            "param": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "fact",
+            "at",
+            "kind",
+            "detail"
+          ],
+          "additionalProperties": {}
         }
       ]
     },

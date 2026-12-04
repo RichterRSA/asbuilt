@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { Design } from "../design/check.ts";
 import { loadDesign } from "../design/load.ts";
 import { prisma } from "../extract/prisma.ts";
-import { prismaEnums, prismaModelDetails, prismaProvider } from "../extract/prisma-schema.ts";
+import { prismaEnums, prismaModelDetails, prismaProvider, prismaSchemaDetails } from "../extract/prisma-schema.ts";
 import { diff } from "../scan/diff.ts";
 import { extractRepo, scanRepo } from "../scan/run.ts";
 import { readRepoSchemas } from "./db-schema.ts";
@@ -15,7 +15,9 @@ import { layoutView } from "./layout.ts";
 import { layoutElkView } from "./layout-elk.ts";
 import { layoutErView } from "./layout-er.ts";
 import { buildMapData, type MapView } from "./model.ts";
+import { formatEdgePill } from "./model-helpers.ts";
 import { renderMap } from "./render.ts";
+import { sqlTableDetails } from "./sql-schema.ts";
 import { buildSymbolTracer } from "./trace-symbols.ts";
 import { VIEWER_JS } from "./viewer-bundle.ts";
 
@@ -575,5 +577,73 @@ describe("renderMap", () => {
     } finally {
       await rm(hofDir, { recursive: true, force: true });
     }
+  });
+
+  it("merges reciprocal edges into bidirectional wires with combined pill labels", () => {
+    const design: Design = {
+      system: {
+        asbuilt: "0.1",
+        system: "bi-test",
+        services: {
+          web: { kind: "web", paths: ["web/**"] },
+          api: { kind: "service", paths: ["api/**"] },
+        },
+        connections: [
+          { from: "service:web", to: "service:api", via: "http" },
+          { from: "service:api", to: "service:web", via: "queue" },
+        ],
+      },
+      services: {},
+    };
+    const data = buildMapData(design);
+    expect(data.views.system.edges).toHaveLength(1);
+    const edge = data.views.system.edges[0];
+    expect(edge?.bidirectional).toBe(true);
+    expect(edge?.reverse?.via).toBe("http");
+    if (edge) expect(formatEdgePill(edge)).toBe("queue ↔ http");
+  });
+
+  it("parses SQL DDL tables & FKs, multi-file/multi-line Prisma relations, and lays out edgeless ER views in a grid", async () => {
+    const sqlTables = sqlTableDetails([
+      `CREATE TABLE users (id UUID PRIMARY KEY, email TEXT UNIQUE NOT NULL);`,
+      `CREATE TABLE orders (
+        id UUID PRIMARY KEY,
+        user_id UUID NOT NULL REFERENCES users(id),
+        total INT
+      );`,
+      `ALTER TABLE orders ADD CONSTRAINT fk_org FOREIGN KEY (org_id) REFERENCES orgs(id);`,
+    ]);
+    const orders = sqlTables.find((t) => t.table === "orders");
+    expect(orders?.relations).toContainEqual({
+      fromTable: "orders",
+      fromField: "user_id",
+      toTable: "users",
+      toField: "id",
+    });
+    expect(orders?.fields.find((f) => f.name === "user_id")?.fk).toBe("users.id");
+
+    const multiPrisma = prismaSchemaDetails([
+      `model User {\n  id Int @id\n  posts Post[]\n}`,
+      `model Post {\n  id Int @id\n  authorId Int\n  author User @relation(\n    fields: [authorId],\n    references: [id]\n  )\n}`,
+    ]);
+    const post = multiPrisma.find((m) => m.name === "Post");
+    expect(post?.fields.find((f) => f.name === "authorId")?.fk).toBe("User.id");
+
+    const edgeless = layoutErView({
+      id: "datastore:mongo",
+      title: "mongo",
+      nodes: Array.from({ length: 6 }, (_, i) => ({
+        ref: `collection:mongo/c${i}`,
+        kind: "collection" as const,
+        label: `c${i}`,
+        x: 0,
+        y: 0,
+        width: 200,
+        height: 70,
+      })),
+      edges: [],
+    });
+    const xs = new Set(edgeless.nodes.map((n) => n.x));
+    expect(xs.size).toBeGreaterThan(1);
   });
 });

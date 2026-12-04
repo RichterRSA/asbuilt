@@ -61,10 +61,17 @@ const bodies = {
       .optional(),
   },
   import: { to: z.string() },
+  unread: {
+    kind: z.enum(["route", "schedule", "subscribe", "action", "publish", "http", "data", "import"]),
+    detail: z.string(),
+    reason: z.string().optional(),
+    fn: z.string().optional(),
+    param: z.string().optional(),
+  },
 } as const;
 
 export type FactKind = keyof typeof bodies;
-export const FACT_KINDS = [
+export const COVERAGE_KINDS = [
   "route",
   "schedule",
   "subscribe",
@@ -76,6 +83,8 @@ export const FACT_KINDS = [
   "data",
   "import",
 ] as const satisfies readonly FactKind[];
+
+export const FACT_KINDS = [...COVERAGE_KINDS, "unread"] as const satisfies readonly FactKind[];
 
 function fact<K extends FactKind>(kind: K) {
   return z.looseObject({ fact: z.literal(kind), at: At, by: z.string().optional(), ...bodies[kind] });
@@ -92,11 +101,12 @@ export const Fact = z.discriminatedUnion("fact", [
   fact("env"),
   fact("data"),
   fact("import"),
+  fact("unread"),
 ]);
 
 /** A coverage line: where an extractor looked for a kind of fact (see spec/facts.md). */
 export const CoverageLine = z.object({
-  covers: z.object({ kind: z.enum(FACT_KINDS), root: z.string(), store: Store.optional() }),
+  covers: z.object({ kind: z.enum(COVERAGE_KINDS), root: z.string(), store: Store.optional() }),
 });
 
 /** One line of an extractor program's output: a fact or a coverage line. */

@@ -1,6 +1,7 @@
 import type { Design } from "../design/check.ts";
 import { endpointId } from "../design/ids.ts";
 import type { Detect, Endpoint } from "../design/schema.ts";
+import type { ServiceBlind } from "../scan/blind.ts";
 import type { Diff, DiffItem, State } from "../scan/diff.ts";
 import type { MapTableField } from "./db-schema.ts";
 import type { MapTableImpact } from "./flows.ts";
@@ -188,6 +189,7 @@ export type NodeInput = {
   fields?: MapTableField[] | undefined;
   impact?: MapTableImpact | undefined;
   counts?: MapNodeCounts | undefined;
+  blind?: ServiceBlind | undefined;
   diffItem?: DiffItem | undefined;
 };
 
@@ -230,6 +232,7 @@ export function makeNode(input: NodeInput): MapNode {
   if (input.fields !== undefined) node.fields = input.fields;
   if (input.impact !== undefined) node.impact = input.impact;
   if (input.counts !== undefined) node.counts = input.counts;
+  if (input.blind !== undefined) node.blind = input.blind;
   if (input.diffItem !== undefined) {
     node.state = input.diffItem.state;
     if (input.diffItem.evidence !== undefined) node.evidence = input.diffItem.evidence;
@@ -320,4 +323,60 @@ export function collectRoutesByService(design: Design): Map<string, string[]> {
     if (routes.length > 0) map.set(`service:${id}`, routes);
   }
   return map;
+}
+
+/** Merges reciprocal `A -> B` and `B -> A` edges into a single `bidirectional` edge with `reverse` metadata. */
+export function mergeBidirectionalEdges(edges: readonly MapEdge[]): MapEdge[] {
+  const score = (e: MapEdge) => (e.routes?.length ?? 0) + (e.calls?.length ?? 0);
+  const byPair = new Map<string, MapEdge>();
+  for (const e of edges) {
+    if (e.from !== e.to && e.fromField === undefined && e.toField === undefined) {
+      byPair.set(`${e.from}\u0000${e.to}`, e);
+    }
+  }
+  const handled = new Set<string>();
+  const out: MapEdge[] = [];
+  for (const e of edges) {
+    if (handled.has(e.id)) continue;
+    const rev =
+      e.from !== e.to && e.fromField === undefined && e.toField === undefined
+        ? byPair.get(`${e.to}\u0000${e.from}`)
+        : undefined;
+    if (rev === undefined || handled.has(rev.id)) {
+      handled.add(e.id);
+      out.push(e);
+      continue;
+    }
+    const eWins = score(e) > score(rev) || (score(e) === score(rev) && e.from.localeCompare(rev.from) <= 0);
+    const primary = eWins ? e : rev;
+    const secondary = eWins ? rev : e;
+    handled.add(primary.id);
+    handled.add(secondary.id);
+    const revInfo: NonNullable<MapEdge["reverse"]> = { id: secondary.id };
+    if (secondary.via !== undefined) revInfo.via = secondary.via;
+    if (secondary.about !== undefined) revInfo.about = secondary.about;
+    if (secondary.state !== undefined) revInfo.state = secondary.state;
+    if (secondary.evidence !== undefined) revInfo.evidence = secondary.evidence;
+    if (secondary.calls !== undefined) revInfo.calls = secondary.calls;
+    if (secondary.routes !== undefined) revInfo.routes = secondary.routes;
+    out.push({ ...primary, bidirectional: true, reverse: revInfo });
+  }
+  return out;
+}
+
+/** Formats the pill label for an edge, combining both directions when bidirectional. */
+export function formatEdgePill(e: MapEdge): string | undefined {
+  const fwdCount = (e.routes?.length ?? 0) + (e.calls?.length ?? 0);
+  if (e.bidirectional !== true || e.reverse === undefined) {
+    if (e.via !== undefined) return fwdCount > 0 ? `${e.via} · ${fwdCount}` : e.via;
+    return fwdCount > 0 ? `${fwdCount}` : undefined;
+  }
+  const revCount = (e.reverse.routes?.length ?? 0) + (e.reverse.calls?.length ?? 0);
+  const total = fwdCount + revCount;
+  if (e.via !== undefined && e.reverse.via !== undefined && e.via !== e.reverse.via) {
+    return `${e.via} ↔ ${e.reverse.via}`;
+  }
+  const via = e.via ?? e.reverse.via;
+  if (via !== undefined) return total > 0 ? `${via} · ${total} ↔` : `${via} ↔`;
+  return total > 0 ? `${total} ↔` : "↔";
 }

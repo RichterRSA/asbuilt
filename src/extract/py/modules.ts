@@ -153,7 +153,17 @@ export function importFacts(parsed: Parsed, project: Project, known: ReadonlySet
       }
       continue;
     }
-    const dist = statement.level > 0 ? undefined : distributionOf(statement.module, project.deps);
+    if (statement.level > 0) {
+      facts.push({
+        fact: "unread",
+        kind: "import",
+        detail: `${".".repeat(statement.level)}${statement.module}`,
+        reason: "unresolved",
+        at: { file: parsed.file, line: statement.line },
+      });
+      continue;
+    }
+    const dist = distributionOf(statement.module, project.deps);
     const key = `${dist} ${statement.line}`;
     if (dist === undefined || seen.has(key)) continue;
     seen.add(key);

@@ -97,6 +97,11 @@ describe("python: imports", () => {
     expect(found).toContain('import {"to":"tools/helper.py"} tools/run.py:1');
     expect(found).toContain('import {"to":"src/pkg/core.py"} main.py:1');
   });
+
+  it("reports unresolved relative imports as unread", async () => {
+    const found = await lines(files, "unread");
+    expect(found).toContain('unread {"kind":"import","detail":"..","reason":"unresolved"} app/a.py:3');
+  });
 });
 
 describe("python: packages", () => {

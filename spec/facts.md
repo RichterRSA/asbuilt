@@ -72,6 +72,7 @@ Every fact has:
 | `env` | `name` | A read of an environment variable |
 | `data` | `store`, `collection`, `op?` | Access to a collection or table. `store` is `{ package }` or `{ env }`, whatever identifies the client; `op` is `read`, `write`, `delete` or `index`, left out when the code doesn't show which |
 | `import` | `to` | This file imports `to`, another file in the repo |
+| `unread` | `kind`, `detail`, `reason?`, `fn?`, `param?` | A call or import an extractor saw but couldn't read (diagnostic only; never in `covers` or drift). `kind` is what it would have been (`http`, `import`, `route`, `data`, `schedule`, `subscribe`, `publish`, `action`); `fn` and `param` name the enclosing function and parameter when the target was a parameter |
 
 A `source` is one of:
 
@@ -277,7 +278,7 @@ by their PEP 503 names. It reports:
   are read, and names are followed when assigned once (in the function, or at module level), as are `self.x` assigned
   once in the class, a call of a parameterless function or method of the file with one `return`, and a name imported from
   another file of the repository (`from .config import API`, `config.API`). A parameter isn't followed: the caller may
-  pass another value. A call whose URL can't be read is left out, with no warning, as in `outbound`. A module-level
+  pass another value. A call whose URL can't be read is reported as `unread` (`kind: "http"`), as in `outbound`. A module-level
   name or a parameter default that is an absolute URL is an `http` with no method, as in `outbound`;
 - `data` and `publish` for the Azure SDK, where the client is made in the code. A name is a string literal or
   `${X}` for an environment read (a default is ignored, see [App settings](#app-settings)); any other, such as a
@@ -416,14 +417,16 @@ each store in the folder of each package that depends on its library.
 **`imports`.** Every `import`, `export … from`, `require(…)` and `import(…)` with a string. A relative one found among
 the repository's files is an `import` fact to that file, and so is one through a path alias of the file's package (the
 `compilerOptions.paths` its `tsconfig.json` or `jsconfig.json` gives, as for `express`); one through an alias with a
-prefix (`~/*`, `@/*`) that names no file is left out, and one that only a bare `*` alias matches, and that names no file,
+prefix (`~/*`, `@/*`) that names no file is reported as `unread` (`kind: "import"`), except for non-code asset imports
+and test files, and one that only a bare `*` alias matches, and that names no file,
 is a package, as TypeScript falls back to packages after the paths. One of the repository's own packages (by its `package.json`
 name) is an `import` fact to that `package.json`; any other package is a `package` fact. Node's own modules are left
 out. It covers `import` and `package` in each package's folder (the repository's root package only when it is the only
 one).
 
 **`outbound`.** `fetch(url, …)` is an `http` fact when the file states the URL: a string, a template or a `+` starting
-with one, a `const` of the file holding one, or `process.env.X`. A module-level `const` or a parameter default holding an
+with one, a `const` of the file holding one, or `process.env.X`. A call whose URL can't be read is reported as `unread`
+(`kind: "http"`). A module-level `const` or a parameter default holding an
 absolute URL is an `http` fact with no method: a stated base URL. An `env` fact is a read of `process.env.X`,
 `process.env["X"]` or `import.meta.env.X`; in a file that reads `process.env` or names `ProcessEnv`, as a config module
 does, any read of an upper-case name with an underscore (`e.API_URL`), and such a key of an object literal (a schema's

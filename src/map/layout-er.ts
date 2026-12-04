@@ -16,6 +16,17 @@ type Box = { nodes: MapNode[]; width: number; height: number };
  * - Isolated tables (0 relations) sit in a compact 4-column grid at the bottom.
  */
 export function layoutErView(view: MapView): MapView {
+  if (view.nodes.length === 0) return { ...view, nodes: [], edges: [] };
+  if (view.edges.length === 0) {
+    const sorted = [...view.nodes].sort((a, b) => a.ref.localeCompare(b.ref));
+    const cols = Math.min(4, Math.max(1, Math.ceil(Math.sqrt(sorted.length))));
+    const box = gridBox(sorted, cols);
+    return {
+      ...view,
+      nodes: box.nodes.map((n) => ({ ...n, x: n.x + PADDING, y: n.y + PADDING })),
+      edges: [],
+    };
+  }
   if (view.nodes.length <= 6 || !view.nodes.some((n) => n.kind === "table")) {
     return layoutView(view);
   }

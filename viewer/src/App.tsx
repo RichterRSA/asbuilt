@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { DiffModal, type DiffTarget } from "./DiffModal.tsx";
 import { GraphView } from "./GraphView.tsx";
+import { isServiceBlindBannerWorthy } from "./graph-helpers.tsx";
 import { entryBadge } from "./kinds.ts";
 import { ProcessesView } from "./ProcessesView.tsx";
 import { TopBar } from "./TopBar.tsx";
@@ -23,6 +24,7 @@ export function App({ data }: { data: MapData }) {
   const [epModalNode, setEpModalNode] = useState<MapNode | null>(null);
   const [problemsOpen, setProblemsOpen] = useState(false);
   const [diffListOpen, setDiffListOpen] = useState(false);
+  const [bannerDismissed, setBannerDismissed] = useState(false);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -140,6 +142,10 @@ export function App({ data }: { data: MapData }) {
   })();
 
   const activeProcessService = scope.kind === "service" ? scope.id : (firstFlowService ?? "");
+  const blindEntries = useMemo(
+    () => Object.entries(data.blind ?? {}).filter(([, b]) => isServiceBlindBannerWorthy(b)),
+    [data.blind],
+  );
 
   return (
     <div class="app">
@@ -158,11 +164,29 @@ export function App({ data }: { data: MapData }) {
         onOpenProblems={() => setProblemsOpen(true)}
         onOpenDiffList={() => setDiffListOpen(true)}
       />
+      {!bannerDismissed && blindEntries.length > 0 && (
+        <div class="blind-banner">
+          <div>
+            <strong>What asbuilt couldn&apos;t see:</strong>{" "}
+            <span class="blind-banner-links">
+              {blindEntries.map(([id, b]) => (
+                <button key={id} type="button" class="blind-chip" onClick={() => handleOpenScopeRef(`service:${id}`)}>
+                  {id} ({b.lines > 0 ? `${Math.round(b.coverage * 100)}%` : "unread"})
+                </button>
+              ))}
+            </span>
+          </div>
+          <button type="button" class="btn" onClick={() => setBannerDismissed(true)}>
+            ✕
+          </button>
+        </div>
+      )}
       <div class="workspace">
         {mode === "processes" && scope.kind !== "datastore" ? (
           <ProcessesView
             flows={data.flows ?? []}
             serviceId={activeProcessService}
+            blind={data.blind?.[activeProcessService]}
             selectedFlowId={selectedFlowId}
             fullTrace={fullTrace}
             onSelectFlow={setSelectedFlowId}

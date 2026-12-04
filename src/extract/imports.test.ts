@@ -29,12 +29,19 @@ describe("imports", () => {
       }),
     );
     expect(
-      result.facts.map((fact) => ("to" in fact ? `import ${fact.to}` : `${fact.fact} ${String(fact.package)}`)),
+      result.facts.map((fact) =>
+        "to" in fact
+          ? `import ${fact.to}`
+          : fact.fact === "unread"
+            ? `unread ${fact.detail}`
+            : `${fact.fact} ${String(fact.package)}`,
+      ),
     ).toEqual([
       "import apps/api/src/db/index.ts",
       "import apps/api/src/config.ts",
       "import packages/proto/package.json",
       "package pkg:npm/web-push",
+      "unread ./missing.ts",
       "package pkg:npm/zod",
       "package pkg:npm/@scope/pkg",
     ]);
@@ -63,9 +70,16 @@ describe("imports", () => {
       }),
     );
     expect(
-      result.facts.map((fact) => ("to" in fact ? `import ${fact.to}` : `${fact.fact} ${String(fact.package)}`)),
+      result.facts.map((fact) =>
+        "to" in fact
+          ? `import ${fact.to}`
+          : fact.fact === "unread"
+            ? `unread ${fact.detail}`
+            : `${fact.fact} ${String(fact.package)}`,
+      ),
     ).toEqual([
       "import api/server/routes/index.js",
+      "unread ~/server/missing",
       "package pkg:npm/express",
       "import api/server/routes/index.js",
       "package pkg:npm/~",

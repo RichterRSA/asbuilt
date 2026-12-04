@@ -1,4 +1,5 @@
 import type { Design } from "../design/check.ts";
+import type { ScanConnection } from "../scan/scan.ts";
 import type { MapTableSchema } from "./db-schema.ts";
 import type { MapTableImpact } from "./flows.ts";
 import type { MapCollection, MapEdge, MapNode, MapView } from "./model.ts";
@@ -12,6 +13,7 @@ export function buildDatastoreView(
   schemas: readonly MapTableSchema[] | undefined,
   index: DiffIndex,
   tableImpact?: Readonly<Record<string, MapTableImpact>>,
+  scanConns?: ReadonlyMap<string, ScanConnection>,
 ): MapView {
   const ds = design.system.datastores?.[storeId];
   const nodes: MapNode[] = [];
@@ -54,10 +56,18 @@ export function buildDatastoreView(
 
     type RelEntry = { from: string; to: string; fromField: string; toField: string };
     const seenRels = new Map<string, RelEntry>();
+    const bareToRef = new Map<string, string>();
+    for (const ref of nodeRefs) {
+      const name = ref.slice(`collection:${storeId}/`.length);
+      bareToRef.set(name.split(".").pop() ?? name, ref);
+    }
     for (const table of schemas) {
       for (const rel of table.relations) {
         const from = `collection:${storeId}/${rel.fromTable}`;
-        const to = `collection:${storeId}/${rel.toTable}`;
+        const directTo = `collection:${storeId}/${rel.toTable}`;
+        const to = nodeRefs.has(directTo)
+          ? directTo
+          : (bareToRef.get(rel.toTable.split(".").pop() ?? rel.toTable) ?? directTo);
         if (!nodeRefs.has(from) || !nodeRefs.has(to)) continue;
         const key = `${from}\u0000${rel.fromField}\u0000${to}\u0000${rel.toField}`;
         if (!seenRels.has(key)) {
@@ -90,12 +100,14 @@ export function buildDatastoreView(
           ref: col.ref,
           kind: "collection",
           ...collectionLabel(col.name, col.ops ?? "collection", col.about),
+          impact: tableImpact?.[col.name],
           diffItem: index.items.get(col.ref),
         }),
       );
       nodeRefs.add(col.ref);
     }
 
+    const edgeKeys = new Set<string>();
     for (const file of Object.values(design.services)) {
       for (const conn of file.connections ?? []) {
         if (!conn.to.startsWith(`collection:${storeId}/`) || !nodeRefs.has(conn.to)) continue;
@@ -103,17 +115,21 @@ export function buildDatastoreView(
           nodes.push(buildBoundaryNode(conn.from, design, index));
           nodeRefs.add(conn.from);
         }
-        edges.push(
-          makeEdge(
-            edges.length,
-            conn.from,
-            conn.to,
-            conn.via,
-            conn.about,
-            index.connections.get(`${conn.from} ${conn.to}`),
-          ),
-        );
+        const key = `${conn.from} ${conn.to}`;
+        edgeKeys.add(key);
+        edges.push(makeEdge(edges.length, conn.from, conn.to, conn.via, conn.about, index.connections.get(key)));
       }
+    }
+    for (const conn of scanConns?.values() ?? []) {
+      if (!conn.to.startsWith(`collection:${storeId}/`) || !nodeRefs.has(conn.to)) continue;
+      const key = `${conn.from} ${conn.to}`;
+      if (edgeKeys.has(key)) continue;
+      edgeKeys.add(key);
+      if (!nodeRefs.has(conn.from)) {
+        nodes.push(buildBoundaryNode(conn.from, design, index));
+        nodeRefs.add(conn.from);
+      }
+      edges.push(makeEdge(edges.length, conn.from, conn.to, undefined, undefined, index.connections.get(key)));
     }
   }
 

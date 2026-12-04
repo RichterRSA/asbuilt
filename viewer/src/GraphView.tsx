@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import { computeRepoBoxes, edgePath, renderSemanticNode, renderTableContent } from "./graph-helpers.tsx";
+import {
+  computeRepoBoxes,
+  edgePath,
+  formatViewerEdgePill,
+  renderArrowMarkers,
+  renderSemanticNode,
+  renderTableContent,
+} from "./graph-helpers.tsx";
 import { GraphInspector } from "./Inspector.tsx";
 import { STATE_COLORS } from "./kinds.ts";
 import { routeOrthogonalEdges } from "./ortho-route.ts";
@@ -39,6 +46,7 @@ export function GraphView({
   const [selectedRef, setSelectedRef] = useState<string | null>(focusRef);
   const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
   const [hoveredRef, setHoveredRef] = useState<string | null>(null);
+  const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Record<string, Record<string, { x: number; y: number }>>>({});
   const [erWires, setErWires] = useState<"subtle" | "selected" | "all">("subtle");
   const [hideUnused, setHideUnused] = useState(false);
@@ -49,8 +57,12 @@ export function GraphView({
 
   useEffect(() => {
     setSelectedRef(focusRef);
-    setSelectedEdgeId(focusEdgeId);
-  }, [viewId, focusRef, focusEdgeId]);
+    const resolvedEdge =
+      focusEdgeId !== null
+        ? (view.edges.find((e) => e.id === focusEdgeId || e.reverse?.id === focusEdgeId)?.id ?? focusEdgeId)
+        : null;
+    setSelectedEdgeId(resolvedEdge);
+  }, [viewId, focusRef, focusEdgeId, view.edges]);
 
   useEffect(() => {
     if (resetSignal === 0) return;
@@ -117,7 +129,7 @@ export function GraphView({
       }
     }
     if (focusEdgeId !== null) {
-      const edge = view.edges.find((e) => e.id === focusEdgeId);
+      const edge = view.edges.find((e) => e.id === focusEdgeId || e.reverse?.id === focusEdgeId);
       const rect = wrapRef.current?.getBoundingClientRect();
       if (edge !== undefined && rect !== undefined) {
         const from = view.nodes.find((n) => n.ref === edge.from);
@@ -143,7 +155,7 @@ export function GraphView({
   const edgePairs = useMemo(() => new Set(view.edges.map((e) => `${e.from}\u0000${e.to}`)), [view.edges]);
   const viewOverrides = overrides[viewId];
   const liveRoutes = useMemo(() => {
-    if (isEr || viewOverrides === undefined) return null;
+    if (viewOverrides === undefined) return null;
     const moved = Object.keys(viewOverrides);
     if (moved.length === 0) return null;
     return routeOrthogonalEdges(
@@ -152,13 +164,14 @@ export function GraphView({
       view.edges,
       new Set(moved),
     );
-  }, [isEr, view.nodes, view.edges, viewOverrides]);
+  }, [view.nodes, view.edges, viewOverrides]);
   const repoBoxes = useMemo(() => computeRepoBoxes(view, viewId, viewOverrides), [view, viewId, viewOverrides]);
   const activeRef = hoveredRef ?? selectedRef;
 
   const { activeEdges, neighbors } = useMemo(() => {
     const edges = new Set<string>();
     const nbrs = new Set<string>();
+    const focusEdge = hoveredEdgeId ?? selectedEdgeId;
     if (activeRef !== null) {
       nbrs.add(activeRef);
       for (const e of view.edges) {
@@ -168,8 +181,8 @@ export function GraphView({
           nbrs.add(e.to);
         }
       }
-    } else if (selectedEdgeId !== null) {
-      const e = view.edges.find((x) => x.id === selectedEdgeId);
+    } else if (focusEdge !== null) {
+      const e = view.edges.find((x) => x.id === focusEdge);
       if (e !== undefined) {
         edges.add(e.id);
         nbrs.add(e.from);
@@ -177,7 +190,7 @@ export function GraphView({
       }
     }
     return { activeEdges: edges, neighbors: nbrs };
-  }, [activeRef, selectedEdgeId, view.edges]);
+  }, [activeRef, hoveredEdgeId, selectedEdgeId, view.edges]);
 
   const selectedNode = selectedRef !== null ? (nodeByRef.get(selectedRef) ?? null) : null;
   const selectedEdge = selectedEdgeId !== null ? (view.edges.find((e) => e.id === selectedEdgeId) ?? null) : null;
@@ -215,11 +228,10 @@ export function GraphView({
           if (dragRef.current !== null) {
             const d = dragRef.current;
             dragRef.current = null;
+            suppressClick.current = true;
             if (!d.moved) {
               setSelectedRef(d.ref);
               setSelectedEdgeId(null);
-            } else {
-              suppressClick.current = true;
             }
           }
           if (panRef.current !== null) {
@@ -248,22 +260,7 @@ export function GraphView({
           });
         }}
       >
-        <defs>
-          <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge)" />
-          </marker>
-          <marker
-            id="arrow-active"
-            viewBox="0 0 10 10"
-            refX="9"
-            refY="5"
-            markerWidth="6"
-            markerHeight="6"
-            orient="auto"
-          >
-            <path d="M 0 1.5 L 10 5 L 0 8.5 z" fill="var(--edge-active)" />
-          </marker>
-        </defs>
+        {renderArrowMarkers()}
         <g transform={`translate(${transform.x},${transform.y}) scale(${transform.k})`}>
           {repoBoxes.map((b) => (
             <g key={b.repo}>
@@ -283,7 +280,7 @@ export function GraphView({
             const routedEdge = livePts !== undefined ? { ...e, points: livePts } : e;
             const path = edgePath(nodePos(from), from, nodePos(to), to, routedEdge, isBi, true);
             const active = activeEdges.has(e.id);
-            const dimmed = (activeRef !== null || selectedEdgeId !== null) && !active;
+            const dimmed = (activeRef !== null || hoveredEdgeId !== null || selectedEdgeId !== null) && !active;
             const erCls = isEr
               ? erWires === "selected" && !active
                 ? " er-hidden"
@@ -295,6 +292,8 @@ export function GraphView({
               <g
                 key={e.id}
                 class={`edge${e.state !== undefined ? ` state-${e.state}` : ""}${active ? " active" : ""}${dimmed ? " dimmed" : ""}${erCls}`}
+                onPointerEnter={() => setHoveredEdgeId(e.id)}
+                onPointerLeave={() => setHoveredEdgeId((h) => (h === e.id ? null : h))}
                 onClick={(ev) => {
                   ev.stopPropagation();
                   setSelectedEdgeId(e.id);
@@ -302,18 +301,19 @@ export function GraphView({
                 }}
               >
                 <path class="edge-hit" d={path.d} />
-                <path class="edge-path" d={path.d} marker-end={active ? "url(#arrow-active)" : "url(#arrow)"} />
+                <path
+                  class="edge-path"
+                  d={path.d}
+                  marker-start={
+                    e.bidirectional === true ? (active ? "url(#arrow-start-active)" : "url(#arrow-start)") : undefined
+                  }
+                  marker-end={active ? "url(#arrow-active)" : "url(#arrow)"}
+                />
+                {active && !isEr && <path class="edge-flow edge-flow-fwd" d={path.d} />}
+                {active && !isEr && e.bidirectional === true && <path class="edge-flow edge-flow-rev" d={path.d} />}
                 {(() => {
                   if (isEr && !active) return null;
-                  const count = (e.routes?.length ?? 0) + (e.calls?.length ?? 0);
-                  const pill =
-                    e.via !== undefined
-                      ? count > 0
-                        ? `${e.via} · ${count}`
-                        : e.via
-                      : count > 0
-                        ? `${count}`
-                        : undefined;
+                  const pill = formatViewerEdgePill(e);
                   if (pill === undefined) return null;
                   const pw = pill.length * 6.2 + 12;
                   const liveLbl = liveRoutes?.labelPos.get(e.id) ?? e.labelPos;
