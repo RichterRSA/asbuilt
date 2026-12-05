@@ -16,6 +16,7 @@ import {
 } from "./azure-functions-common.ts";
 import { functionJson } from "./azure-functions-v3.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
+import { withPyShapes } from "./py/handler-shapes.ts";
 import {
   type Arguments,
   argumentsOf,
@@ -32,6 +33,7 @@ import {
   statements,
   stringOf,
 } from "./py/parse.ts";
+import { classesOf } from "./py/shapes.ts";
 
 /**
  * Azure Functions, Python. An app is a folder with a `host.json` whose Python code imports `azure.functions`, or whose
@@ -229,7 +231,7 @@ function* registrations(sources: readonly Parsed[], prefix: string | undefined, 
         const at = { file: parsed.file, line: lineOf(decorator), endLine: statement.range().end.line + 1 };
         decorators.push(decoratorOf(parsed, consts, call, name, at));
       }
-      yield* functionFacts(parsed, consts, decorators, level, prefix, handler, warnings);
+      yield* functionFacts(parsed, consts, decorators, level, prefix, handler, warnings, def);
     }
   }
 }
@@ -242,6 +244,7 @@ function functionFacts(
   prefix: string | undefined,
   handler: string | undefined,
   warnings: string[],
+  def: Node | undefined,
 ): Fact[] {
   const trigger = decorators.some((one) => one.name === "route" || one.name.endsWith("_trigger"));
   if (!trigger) return [];
@@ -255,7 +258,10 @@ function functionFacts(
     const kind = TRIGGERS[one.name];
     const output = OUTPUTS[one.name];
     if (one.name === "route") {
-      facts.push(...httpFacts(parsed, consts, one, name, level, prefix, handler));
+      const classes = classesOf(parsed.root);
+      for (const fact of httpFacts(parsed, consts, one, name, level, prefix, handler)) {
+        facts.push(...(fact.fact === "route" ? withPyShapes(fact, parsed, def, classes) : [fact]));
+      }
     } else if (one.name === "timer_trigger" && name !== undefined) {
       const cron = cronOf(one.options);
       facts.push({

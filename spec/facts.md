@@ -284,7 +284,15 @@ function, aren't seen. A function has a trigger decorator (`route` or `*_trigger
   else `auth` is left out. `AuthLevel.ANONYMOUS` is `none`; `FUNCTION` and `ADMIN` are `key`. A string level is read as
   its member name; the library reads a route's in any case, but the app's only as `"ANONYMOUS"`, `"FUNCTION"` or
   `"ADMIN"` (`AuthLevel["anonymous"]` raises), so other spellings of the app's say nothing. Methods are strings or
-  `HttpMethod` members, in a list or tuple.
+  `HttpMethod` members, in a list or tuple. The route has the shapes its handler has (see [Shapes](#shapes)):
+  `request` from the body it gets with `req.get_json()` (or `json.loads(req.get_body())`): a class of the file it is
+  validated with (`Scan(**body)`, `Scan.model_validate(body)`, `body: Scan = …`, `cast(Scan, body)`; a class with annotated
+  fields, as pydantic, a dataclass or a `TypedDict` has, where `str` is `string`, `int` `integer`, `float` `number`,
+  `bool` `boolean`, `list[X]` an array, `Optional[X]` and `X | None` optional, a field with a default not required),
+  else the keys it reads (`body["sku"]`, `body.get("sku")`, `item["id"]` for `item` in `body["items"]`), none required; and
+  `response` from `func.HttpResponse(json.dumps(x))`, where `x` is a dict or list literal, or a name assigned once to one,
+  of a status below 400. A body that isn't built so (`func.HttpResponse(upstream.text)`) is `unread`, and a plain string
+  says nothing.
 - `@app.timer_trigger(schedule=…)` is a `schedule` named for the function, with `cron` as written and `once: false`.
 - `queue_trigger` (`queue_name`, `queue`), `service_bus_queue_trigger` (`queue_name`, `queue`),
   `service_bus_topic_trigger` (`topic_name`, `pubsub`), `event_hub_message_trigger` (`event_hub_name`, `stream`),

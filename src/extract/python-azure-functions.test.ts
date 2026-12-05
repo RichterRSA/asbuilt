@@ -362,3 +362,89 @@ def work(m):
     ]);
   });
 });
+
+describe("python-azure-functions: shapes", () => {
+  async function route(code: string, method = "POST") {
+    const { facts } = await run(code);
+    const found = facts.find((fact) => fact.fact === "route" && fact.method === method);
+    if (found?.fact !== "route") throw new Error("no route");
+    return { found, facts };
+  }
+
+  it("reads the keys a handler takes from get_json and the dict it answers with", async () => {
+    const { found } = await route(`${APP}
+@app.route(route="ClassifyScan", methods=["POST"])
+def classify(req: func.HttpRequest) -> func.HttpResponse:
+    body = req.get_json()
+    scan = body["scanId"]
+    label = body.get("containerNo", "")
+    for item in body["items"]:
+        print(item["sku"])
+    result = {"kind": "dry", "slot": 4, "tags": ["a"], "ok": True}
+    return func.HttpResponse(json.dumps(result), status_code=200)
+`);
+    expect(found.request).toEqual({
+      type: "object",
+      properties: {
+        scanId: {},
+        containerNo: {},
+        items: { type: "array", items: { type: "object", properties: { sku: {} }, required: [] } },
+      },
+      required: [],
+    });
+    expect(found.response).toEqual({
+      type: "object",
+      properties: {
+        kind: { type: "string" },
+        slot: { type: "integer" },
+        tags: { type: "array", items: { type: "string" } },
+        ok: { type: "boolean" },
+      },
+      required: ["kind", "slot", "tags", "ok"],
+    });
+  });
+
+  it("reads a pydantic model or dataclass the body is validated with", async () => {
+    const { found } = await route(`${APP}
+class Scan(BaseModel):
+    container_no: str
+    weight: float | None = None
+    scan_id: int
+    tags: list[str] = []
+
+@app.route(route="s", methods=["POST"])
+def s(req):
+    scan = Scan(**req.get_json())
+    return func.HttpResponse("ok")
+`);
+    expect(found.request).toEqual({
+      type: "object",
+      properties: {
+        container_no: { type: "string" },
+        weight: { type: ["number", "null"] },
+        scan_id: { type: "integer" },
+        tags: { type: "array", items: { type: "string" } },
+      },
+      required: ["container_no", "scan_id"],
+    });
+    expect(found.response).toBeUndefined();
+  });
+
+  it("leaves error answers out, and reports an upstream body passed on as unread", async () => {
+    const { found, facts } = await route(
+      `${APP}
+@app.route(route="p", methods=["GET"])
+def p(req):
+    r = requests.get("https://x.example/api")
+    if r.status_code != 200:
+        return func.HttpResponse(json.dumps({"error": "bad"}), status_code=502)
+    return func.HttpResponse(r.text, status_code=200)
+`,
+      "GET",
+    );
+    expect(found.response).toBeUndefined();
+    expect(facts.filter((fact) => fact.fact === "unread")).toMatchObject([
+      { kind: "shape", detail: "response of GET /api/p", at: { line: 4 } },
+    ]);
+  });
+});
