@@ -1,9 +1,9 @@
-import { compareShapes, fieldsShape, type Mismatch } from "../contract/shape.ts";
+import { compareShapes, fieldsShape, type Mismatch, parseShape, type Shape } from "../contract/shape.ts";
 import type { Design } from "../design/check.ts";
 import { callEndsInRoute, isPattern, routeKey, specificity } from "../design/routes.ts";
 import type { Contract, Operation } from "../design/schema.ts";
 import type { DiffItem, DiffProblem, State } from "./diff.ts";
-import type { Scan, ScanCall, ScanEndpoint } from "./scan.ts";
+import type { Evidence, Scan, ScanCall, ScanEndpoint } from "./scan.ts";
 
 /** One side of a contract mismatch, with where it is found: the design's file, or the line of a fact in the code. */
 export type ContractSide = { side: "design" | "caller" | "receiver"; file?: string; line?: number };
@@ -22,9 +22,27 @@ export type ContractMismatch = {
   sides: ContractSide[];
 };
 
-type Shape = Record<string, unknown> | undefined;
+/** A route a caller reaches, with what the design, the receiver and each caller say of it (see spec/scan.md#contracts). */
+export type ContractExchange = {
+  /** `contract:<from> <to> <route>` when the design has an operation for it; undefined for a code-only exchange. */
+  ref?: string;
+  /** The connection's ends, as references. */
+  from: string;
+  to: string;
+  /** The designed route, else the receiver's. */
+  route: string;
+  /** The state of the item `ref` names, when there is one: the same as the diff's. */
+  state?: State;
+  version: { design?: string; code?: { value: string; at: Evidence } };
+  /** The designed operation's fields, as shapes. */
+  design?: { request?: Shape; response?: Shape };
+  /** Present when the receiver's endpoint is found; each shape it reads or answers with, where it is read. */
+  receiver?: { request?: { shape: Shape; at: Evidence }; response?: { shape: Shape; at: Evidence } };
+  /** Each call that reaches the route, in the order the scan has them. */
+  callers: { service: string; method?: string; path?: string; sent?: Shape; read?: Shape; at: Evidence }[];
+};
 
-/** A route a caller reaches, with what the design, the receiver and each caller say of it. */
+/** A route with what the design, the receiver's endpoint and each call say of it, as the scan has them. */
 type Exchange = {
   from: string;
   to: string;
@@ -40,15 +58,63 @@ const DESIGN = "system.yaml";
 
 /** The contract items of the design, and the problems found comparing the shapes of its two sides. */
 export function compareContracts(design: Design, scan: Scan): { items: DiffItem[]; problems: DiffProblem[] } {
-  const exchanges = exchangesOf(design, scan);
   const problems: DiffProblem[] = [];
   const items: DiffItem[] = [];
-  for (const exchange of exchanges) {
+  for (const exchange of contractExchanges(design, scan)) {
     problems.push(...mismatches(exchange));
-    if (exchange.operation !== undefined) items.push(itemOf(design, scan, exchange));
+    const item = itemOf(exchange);
+    if (item !== undefined) items.push(item);
   }
   problems.sort((a, b) => a.message.localeCompare(b.message));
   return { items, problems };
+}
+
+/**
+ * Every route a caller reaches or the design has an operation for, with the sides of its contract: the design's
+ * fields, the receiver's shapes and each caller's. The order is that of the design's operations, then of the calls.
+ */
+export function contractExchanges(design: Design, scan: Scan): ContractExchange[] {
+  return exchangesOf(design, scan).map((found) => publicOf(design, scan, found));
+}
+
+const shapeOf = (value: Record<string, unknown> | undefined): Shape | undefined =>
+  value === undefined ? undefined : parseShape(value);
+
+function publicOf(design: Design, scan: Scan, found: Exchange): ContractExchange {
+  const { operation, endpoint } = found;
+  const exchange: ContractExchange = { from: found.from, to: found.to, route: found.route, version: {}, callers: [] };
+  if (found.contract?.version !== undefined) exchange.version.design = found.contract.version;
+  if (endpoint?.version !== undefined) exchange.version.code = endpoint.version;
+  if (operation !== undefined) {
+    exchange.design = {};
+    if (operation.request !== undefined) exchange.design.request = fieldsShape(operation.request);
+    if (operation.response !== undefined) exchange.design.response = fieldsShape(operation.response);
+  }
+  if (endpoint !== undefined) {
+    exchange.receiver = {};
+    const request = shapeOf(endpoint.request?.shape);
+    const response = shapeOf(endpoint.response?.shape);
+    if (endpoint.request !== undefined && request !== undefined) {
+      exchange.receiver.request = { shape: request, at: endpoint.request.at };
+    }
+    if (endpoint.response !== undefined && response !== undefined) {
+      exchange.receiver.response = { shape: response, at: endpoint.response.at };
+    }
+  }
+  for (const call of found.calls) {
+    const caller: ContractExchange["callers"][number] = { service: call.from, path: call.path, at: call.at };
+    if (call.method !== undefined) caller.method = call.method;
+    const sent = shapeOf(call.sent);
+    const read = shapeOf(call.read);
+    if (sent !== undefined) caller.sent = sent;
+    if (read !== undefined) caller.read = read;
+    exchange.callers.push(caller);
+  }
+  if (operation !== undefined) {
+    exchange.ref = `contract:${found.from} ${found.to} ${found.designed ?? found.route}`;
+    exchange.state = stateOf(design, scan, exchange, found);
+  }
+  return exchange;
 }
 
 function exchangesOf(design: Design, scan: Scan): Exchange[] {
@@ -119,18 +185,17 @@ function endpointForCall(scan: Scan, service: string, call: ScanCall): { endpoin
 }
 
 type Role = "design" | "caller" | "receiver";
-type Party = { role: Role; shape: Shape; at?: { file: string; line: number } | undefined };
+type Party = { role: Role; shape: Shape | undefined; at?: { file: string; line: number } | undefined };
 
-function mismatches(exchange: Exchange): DiffProblem[] {
-  const { operation, endpoint } = exchange;
+function mismatches(exchange: ContractExchange): DiffProblem[] {
   const problems: DiffProblem[] = [];
-  const designRequest = operation?.request === undefined ? undefined : fieldsShape(operation.request);
-  const designResponse = operation?.response === undefined ? undefined : fieldsShape(operation.response);
+  const designRequest = exchange.design?.request;
+  const designResponse = exchange.design?.response;
   const designAt: ContractSide = { side: "design", file: DESIGN };
   const side = (role: Role, at?: { file: string; line: number } | undefined): ContractSide =>
     at === undefined ? { side: role } : { side: role, file: at.file, line: at.line };
-  const receiverRequest = endpoint?.request;
-  const receiverResponse = endpoint?.response;
+  const receiverRequest = exchange.receiver?.request;
+  const receiverResponse = exchange.receiver?.response;
 
   const compare = (
     direction: "request" | "response",
@@ -162,8 +227,8 @@ function mismatches(exchange: Exchange): DiffProblem[] {
   const required = { needs: "required" as const, unread: true };
   compare("request", request.design, request.receiver, required);
   compare("response", response.receiver, response.design, { needs: "required", unread: false });
-  for (const call of exchange.calls) {
-    const caller = (shape: Shape) => ({ role: "caller" as const, shape, at: call.at });
+  for (const call of exchange.callers) {
+    const caller = (shape: Shape | undefined) => ({ role: "caller" as const, shape, at: call.at });
     // With a designed shape, the call is compared with it, which the receiver is compared with too; else with the receiver.
     compare("request", caller(call.sent), designRequest === undefined ? request.receiver : request.design, required);
     compare("response", designResponse === undefined ? response.receiver : response.design, caller(call.read), {
@@ -171,8 +236,8 @@ function mismatches(exchange: Exchange): DiffProblem[] {
       unread: false,
     });
   }
-  const designed = exchange.contract?.version;
-  const stated = endpoint?.version;
+  const designed = exchange.version.design;
+  const stated = exchange.version.code;
   if (designed !== undefined && stated !== undefined && versionOf(designed) !== versionOf(stated.value)) {
     problems.push({
       message: `contract ${exchange.from} -> ${exchange.to} ${exchange.route}: the design says version ${designed}, the code ${stated.value}.`,
@@ -197,7 +262,7 @@ const versionOf = (text: string): string => text.replace(/^v/i, "");
 const LABEL: Record<Role, string> = { design: "the design", caller: "the caller", receiver: "the receiver" };
 
 function problemOf(
-  exchange: Exchange,
+  exchange: ContractExchange,
   direction: "request" | "response",
   found: Mismatch,
   sender: Role,
@@ -230,8 +295,7 @@ function problemOf(
 }
 
 /** The state of a designed operation: found when the receiver's endpoint is and some shape was read for it. */
-function itemOf(design: Design, scan: Scan, exchange: Exchange): DiffItem {
-  const ref = `contract:${exchange.from} ${exchange.to} ${exchange.designed ?? exchange.route}`;
+function stateOf(design: Design, scan: Scan, exchange: ContractExchange, found: Exchange): State {
   const service = serviceOf(exchange.to);
   const from = serviceOf(exchange.from);
   const absent = new Set(scan.absent ?? []);
@@ -240,16 +304,19 @@ function itemOf(design: Design, scan: Scan, exchange: Exchange): DiffItem {
     const repo = repoOf(id);
     return repo !== undefined && absent.has(repo);
   });
-  const shaped =
-    exchange.endpoint?.request !== undefined || exchange.endpoint?.response !== undefined || exchange.calls.length > 0;
-  let state: State;
-  if (away) state = "unchecked";
-  else if (exchange.endpoint !== undefined && shaped) state = "both";
-  else if (service === undefined) state = exchange.calls.length > 0 ? "both" : "unchecked";
-  else if (exchange.endpoint !== undefined) state = "unchecked";
-  else state = scan.services[service]?.checked.includes("route") === true ? "planned" : "unchecked";
-  const item: DiffItem = { ref, state };
-  const at = exchange.endpoint?.request?.at ?? exchange.endpoint?.response?.at ?? exchange.calls[0]?.at;
+  const calls = found.calls.length;
+  const shaped = found.endpoint?.request !== undefined || found.endpoint?.response !== undefined || calls > 0;
+  if (away) return "unchecked";
+  if (found.endpoint !== undefined && shaped) return "both";
+  if (service === undefined) return calls > 0 ? "both" : "unchecked";
+  if (found.endpoint !== undefined) return "unchecked";
+  return scan.services[service]?.checked.includes("route") === true ? "planned" : "unchecked";
+}
+
+function itemOf(exchange: ContractExchange): DiffItem | undefined {
+  if (exchange.ref === undefined || exchange.state === undefined) return undefined;
+  const item: DiffItem = { ref: exchange.ref, state: exchange.state };
+  const at = exchange.receiver?.request?.at ?? exchange.receiver?.response?.at ?? exchange.callers[0]?.at;
   if (at !== undefined) item.evidence = [at];
   return item;
 }

@@ -10,11 +10,11 @@ import { diff } from "../scan/diff.ts";
 import { scanRepo } from "../scan/run.ts";
 import { addDrift } from "./add.ts";
 import { appRoots, appsOf } from "./apps.ts";
-import { appendItem, insertEntry } from "./edit.ts";
+import { addToItem, appendItem, insertEntry } from "./edit.ts";
 import { storeKindFromPackage, viaOfExternal } from "./guess.ts";
 import { externalIdFromEnv, externalIdFromHost, serviceId, storeIdFromEnv, storeIdFromPackage } from "./names.ts";
 import { draftOutside } from "./outside.ts";
-import { initRepo } from "./run.ts";
+import { draftRepos, initRepo } from "./run.ts";
 import { sdkExternal } from "./sdks.ts";
 
 const EXAMPLES = join(import.meta.dirname, "..", "..", "examples");
@@ -65,6 +65,12 @@ describe("init on each example", async () => {
     await initRepo(join(EXAMPLES, "functions"), dir);
     expect(await readFile(join(dir, "system.yaml"), "utf8")).toMatchSnapshot();
     expect(await readFile(join(dir, "services", "functions.yaml"), "utf8")).toMatchSnapshot();
+  });
+
+  it("drafts a contract in the style of the designs", async () => {
+    const dir = await scratch();
+    await initRepo(join(EXAMPLES, "shop"), dir);
+    expect(await readFile(join(dir, "system.yaml"), "utf8")).toMatchSnapshot();
   });
 });
 
@@ -312,5 +318,106 @@ describe("--add", () => {
     const added = await addDrift(root, dir, await loaded(dir), { programs: false });
     expect(added.items).toEqual(["component:x/b", "endpoint:x/get-b"]);
     expect((await driftOf(root, dir)).drift).toEqual([]);
+  });
+});
+
+describe("contracts", () => {
+  const CONTRACTS = join(EXAMPLES, "contracts");
+  const roots = [join(CONTRACTS, "bc"), join(CONTRACTS, "func-py"), join(CONTRACTS, "func-node")];
+  const ROUTE = "GET /api/harbourline/yard/v1.0/companies({companyId})/containers";
+  const response = {
+    "@odata.context?": "string",
+    value: [{ "@odata.etag?": "string", containerNo: "string", slot: "string", kind: "string" }],
+  };
+
+  it("drafts a contract on an http connection from the receiver's shapes and the version it states", async () => {
+    const { design } = await draftRepos(roots);
+    const connections = design.system.connections ?? [];
+    const found = connections.filter((connection) => connection.contract !== undefined);
+    expect(found.map((connection) => `${connection.from} ${connection.to}`)).toEqual([
+      "service:func-node service:yard-planner",
+      "service:func-py service:yard-planner",
+    ]);
+    for (const connection of found) {
+      expect(connection.contract).toEqual({ version: "v1.0", operations: { [ROUTE]: { response } } });
+    }
+    // The call to the external has no route of its own to draft from.
+    expect(connections.find((connection) => connection.to === "external:business-central")?.contract).toBeUndefined();
+  });
+
+  it("adds no mismatch to the ones the code shows", async () => {
+    const { design } = await draftRepos(roots);
+    const keys = (problems: ReturnType<typeof diff>["problems"]) =>
+      problems.map((p) => `${p.contract?.kind} ${p.contract?.from} ${p.contract?.path}`).sort();
+    const without = structuredClone(design);
+    for (const connection of without.system.connections ?? []) delete connection.contract;
+    const options = { repos: { "func-py": roots[1] ?? "", "func-node": roots[2] ?? "" }, programs: false };
+    const drafted = diff(design, await scanRepo(roots[0] ?? "", design, options));
+    const bare = diff(without, await scanRepo(roots[0] ?? "", without, options));
+    expect(keys(drafted.problems)).toEqual(keys(bare.problems));
+    expect([...drafted.items, ...drafted.connections].filter((item) => item.state === "drift")).toEqual([]);
+  });
+
+  it("drafts a contract for a call to an external from the call's own method and path, and between services", async () => {
+    const dir = await scratch();
+    await initRepo(join(EXAMPLES, "shop"), dir);
+    const design = await loaded(dir);
+    const byEnds = (to: string) => design.system.connections?.find((connection) => connection.to === to);
+    expect(byEnds("external:fx-rates")?.contract).toEqual({
+      operations: { "GET /latest": { response: { rate: "number" } } },
+    });
+    expect(Object.keys(byEnds("service:api")?.contract?.operations ?? {})).toEqual(["GET /orders/{id}"]);
+    expect(byEnds("datastore:mongodb")?.contract).toBeUndefined();
+    expect(await readFile(join(dir, "system.yaml"), "utf8")).toContain("    contract:\n      operations:\n");
+  });
+
+  it("with --add, adds a contract to the connections that have none and changes nothing else", async () => {
+    const root = await scratch();
+    await cp(CONTRACTS, root, { recursive: true });
+    const dir = join(root, "bc", "docs", "design");
+    const file = join(dir, "system.yaml");
+    const written = await readFile(file, "utf8");
+    const head = written.slice(0, written.indexOf("connections:"));
+    const kept = written.slice(written.indexOf("  - from: service:func-node"));
+    await writeFile(
+      file,
+      `${head}# the connections\nconnections:\n  - { from: service:func-py, to: service:bc, via: http } # keep\n${kept}`,
+    );
+    const options = {
+      repos: { "func-py": join(root, "func-py"), "func-node": join(root, "func-node") },
+      programs: false,
+    };
+    const added = await addDrift(join(root, "bc"), dir, await loaded(dir), options);
+    expect(added.items.filter((one) => one.startsWith("contract:"))).toEqual(["contract:service:func-py service:bc"]);
+    const after = await readFile(file, "utf8");
+    expect(after.startsWith(`${head}# the connections\nconnections:\n`)).toBe(true);
+    expect(after).toContain(kept);
+    const design = await loaded(dir);
+    const py = design.system.connections?.find((connection) => connection.from === "service:func-py");
+    expect(py?.via).toBe("http");
+    expect(Object.keys(py?.contract?.operations ?? {})).toEqual([ROUTE]);
+    expect(py?.contract?.version).toBe("v1.0");
+    const second = await addDrift(join(root, "bc"), dir, design, options);
+    expect(second.items).toEqual([]);
+    expect(await readFile(file, "utf8")).toBe(after);
+  });
+
+  it("adds a key to a connection written in a block or on one line, and to nothing that has it", () => {
+    const value = { operations: { "GET /a": { response: { id: "string" } } } };
+    const block =
+      "connections:\n  - from: service:a\n    to: service:b\n    via: http\n  - from: service:a\n    to: service:c\n";
+    const match = (to: string) => (item: Record<string, unknown>) => item.to === to;
+    const done = addToItem(block, "connections", match("service:b"), "contract", value);
+    expect(done).toBe(
+      "connections:\n  - from: service:a\n    to: service:b\n    via: http\n    contract:\n      operations:\n        GET /a:\n          response:\n            id: string\n  - from: service:a\n    to: service:c\n",
+    );
+    expect(addToItem(done, "connections", match("service:b"), "contract", value)).toBe(done);
+    expect(addToItem(block, "connections", match("service:z"), "contract", value)).toBe(block);
+    const flow =
+      "connections:\n  - { from: service:a, to: service:b, via: http }\n  - { from: service:a, to: service:c }\n";
+    const flowed = addToItem(flow, "connections", match("service:b"), "contract", value);
+    expect(flowed).toBe(
+      "connections:\n  - from: service:a\n    to: service:b\n    via: http\n    contract:\n      operations:\n        GET /a:\n          response:\n            id: string\n  - { from: service:a, to: service:c }\n",
+    );
   });
 });

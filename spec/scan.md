@@ -202,6 +202,29 @@ an item, `contract:<from> <to> <route>` (`from` and `to` as in the connection), 
 | planned | The receiver's service was read for routes and the route isn't there |
 | unchecked | A route was found but no extractor could read its shape, the receiver's service wasn't read for routes, or the repo of either side isn't checked out |
 
+A tool that shows a contract field by field reads the sides rather than the problems. `contractExchanges(design, scan)`
+returns a `ContractExchange` for each route a caller reaches or the design has an operation for, in the order of the
+design's operations and then of the calls, and the diff's contract items and problems are made of the same list:
+
+```ts
+type ContractExchange = {
+  ref?: string;      // `contract:<from> <to> <route>`: set when the design has an operation for the route
+  from: string;      // as in the connection
+  to: string;
+  route: string;     // the designed route, else the receiver's
+  state?: State;     // the item's state, when `ref` is set
+  version: { design?: string; code?: { value: string; at: Evidence } };
+  design?: { request?: Shape; response?: Shape };   // the operation's fields, as shapes
+  receiver?: { request?: { shape: Shape; at: Evidence }; response?: { shape: Shape; at: Evidence } };
+  callers: { service: string; method?: string; path?: string; sent?: Shape; read?: Shape; at: Evidence }[];
+};
+```
+
+A side that has nothing to say is left out. `receiver` is there when the receiver's endpoint is found, even with no
+shape. `shapeFields(shape)` writes a shape in the design's notation, the reverse of `fieldsShape`: a field that isn't
+required or may be null ends in `?`, a list is `type[]` (a list of one map for objects), and an inside that isn't
+stated is `object`, `array` or `any`.
+
 A contract in the code with no design for it isn't drift: the code's two sides are compared, and nothing is added to the
 design. Where a stack can't show a shape, the blind spot is reported as for any other call (see
 [facts.md](facts.md#shapes)): an `unread` fact of `kind: "shape"` appears in the service's `blind` diagnostics and in

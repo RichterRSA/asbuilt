@@ -7,6 +7,10 @@ export const SCHEMA = "https://raw.githubusercontent.com/RichterRSA/asbuilt/main
 
 /** Keys whose value is written on one line, with what is inside it. */
 const FLOW_KEYS = new Set(["paths", "detect"]);
+/** A connection with a contract is written in a block: its fields are nested too deep for one line. */
+const hasContract = (node: YAMLMap): boolean =>
+  node.items.some((pair) => isScalar(pair.key) && pair.key.value === "contract");
+
 /** Keys whose items (a list's, or a map's values) are each written on one line. */
 const FLOW_ITEMS = new Set(["endpoints", "connections", "components", "collections"]);
 
@@ -17,12 +21,14 @@ const FLOW_ITEMS = new Set(["endpoints", "connections", "components", "collectio
 export function style(node: unknown, key?: string): void {
   if (isMap(node)) {
     for (const pair of node.items) {
-      if (key !== undefined && FLOW_ITEMS.has(key) && isMap(pair.value)) pair.value.flow = true;
+      if (key !== undefined && FLOW_ITEMS.has(key) && isMap(pair.value) && !hasContract(pair.value))
+        pair.value.flow = true;
       style(pair.value, isScalar(pair.key) ? String(pair.key.value) : undefined);
     }
   } else if (isSeq(node) && key !== undefined) {
     if (FLOW_KEYS.has(key)) node.flow = true;
-    else if (FLOW_ITEMS.has(key)) for (const item of node.items) if (isMap(item)) item.flow = true;
+    else if (FLOW_ITEMS.has(key))
+      for (const item of node.items) if (isMap(item) && !hasContract(item)) item.flow = true;
   }
 }
 

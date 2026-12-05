@@ -3,13 +3,14 @@ import { dirname, join } from "node:path";
 import picomatch from "picomatch";
 import type { Design } from "../design/check.ts";
 import { endpointId } from "../design/ids.ts";
-import { AUTH, type Connection, type Endpoint, type SystemFile } from "../design/schema.ts";
+import { AUTH, type Connection, type Contract, type Endpoint, type SystemFile } from "../design/schema.ts";
 import { type Diff, diff } from "../scan/diff.ts";
 import { placement } from "../scan/place.ts";
 import { repoSplitter } from "../scan/repos.ts";
 import { type ExtractOptions, extractRepos } from "../scan/run.ts";
 import { buildScan, type Scan, type ScanEndpoint } from "../scan/scan.ts";
-import { appendItem, insertEntry } from "./edit.ts";
+import { draftContracts } from "./contracts.ts";
+import { addToItem, appendItem, insertEntry } from "./edit.ts";
 import { escapeGlob } from "./glob.ts";
 import { viaOfExternal } from "./guess.ts";
 import { externalIdFromHost, idOf, unique } from "./names.ts";
@@ -30,6 +31,8 @@ type Plan = {
   components: { service: string; id: string; paths: string[] }[];
   endpoints: { service: string; endpoint: Endpoint }[];
   connections: { service?: string; connection: Connection }[];
+  /** Contracts for connections of the design that have none. */
+  contracts: { from: string; to: string; contract: Contract }[];
   unplaced: string[];
 };
 
@@ -66,6 +69,7 @@ function planFor(design: Design, scan: Scan, result: Diff, outside: ReturnType<t
     components: [],
     endpoints: [],
     connections: [],
+    contracts: [],
     unplaced: [...outside.skipped.map((line) => `skipped: ${line}`)],
   };
   const stores = new Set(Object.keys(design.system.datastores ?? {}));
@@ -157,7 +161,40 @@ function planFor(design: Design, scan: Scan, result: Diff, outside: ReturnType<t
     const connection: Connection = { from: refer(from), to: refer(to) };
     plan.connections.push(kind === "component" ? { service: rest.split("/")[0] ?? "", connection } : { connection });
   }
+  planContracts(design, scan, plan, refer);
   return plan;
+}
+
+/**
+ * The contracts the code shows for the `http` connections the design has without one, and for those about to be added.
+ * A connection that has a contract is left as it is.
+ */
+function planContracts(design: Design, scan: Scan, plan: Plan, refer: (ref: string) => string): void {
+  const draft = structuredClone(design);
+  const { system } = draft;
+  system.externals = { ...system.externals, ...plan.externals };
+  system.datastores = { ...system.datastores, ...plan.datastores };
+  const fresh = plan.connections.filter((one) => one.service === undefined);
+  const added: Connection[] = [];
+  for (const { connection } of fresh) {
+    const via = viaOf(design, plan, connection.to);
+    if (via === "http") added.push({ ...connection, via });
+  }
+  system.connections = [...(system.connections ?? []), ...added];
+  const calls = (scan.calls ?? []).map((call) => ({ ...call, to: call.to.map(refer) }));
+  draftContracts(draft, { ...scan, calls });
+  for (const connection of system.connections) {
+    if (connection.contract === undefined) continue;
+    const planned = fresh.find(({ connection: one }) => one.from === connection.from && one.to === connection.to);
+    if (planned !== undefined) planned.connection.contract = connection.contract;
+    else if (
+      design.system.connections?.some(
+        (one) => one.from === connection.from && one.to === connection.to && one.contract === undefined,
+      )
+    ) {
+      plan.contracts.push({ from: connection.from, to: connection.to, contract: connection.contract });
+    }
+  }
 }
 
 /** The endpoint the code shows: its trigger as the code states it, what the code states of it, and an id if needed. */
@@ -288,11 +325,24 @@ async function applyPlan(dir: string, design: Design, plan: Plan): Promise<Added
       added.unplaced.push(`${connection.from} ${connection.to}: one end isn't in the design.`);
       continue;
     }
-    const made: Connection = { ...connection };
+    const { contract, ...rest } = connection;
+    const made: Connection = rest;
     const via = service === undefined ? viaOf(design, plan, connection.to) : undefined;
     if (via !== undefined) made.via = via;
+    if (contract !== undefined) made.contract = contract;
     await item(service ?? "", "connections", made);
     added.items.push(`${connection.from} ${connection.to}`);
+  }
+  for (const { from, to, contract } of plan.contracts) {
+    const opened = await file("");
+    opened.source = addToItem(
+      opened.source,
+      "connections",
+      (one) => one.from === from && one.to === to,
+      "contract",
+      contract,
+    );
+    added.items.push(`contract:${from} ${to}`);
   }
   for (const key of [...changed].sort()) {
     const opened = sources.get(key);

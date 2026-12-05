@@ -1,4 +1,4 @@
-import { Document, isMap, isSeq, parseDocument } from "yaml";
+import { Document, isMap, isScalar, isSeq, parseDocument } from "yaml";
 import { style, text } from "./write.ts";
 
 /** The column of an offset: how far it is from the start of its line. */
@@ -33,8 +33,13 @@ export function appendItem(source: string, key: string, item: unknown): string {
   const list = doc.get(key, true);
   if (isSeq(list) && list.flow !== true && list.items.length > 0 && list.range != null) {
     const indent = " ".repeat(column(source, list.range[0]));
-    const [line = ""] = render({ [key]: [item] }, undefined).slice(1);
-    return insertAt(source, list.range[1], [`${indent}${line.trim()}`]);
+    // The item's lines are indented under the key as the library writes a list: two columns, which the file's list lacks.
+    const lines = render({ [key]: [item] }, undefined).slice(1);
+    return insertAt(
+      source,
+      list.range[1],
+      lines.map((line) => `${indent}${line.slice(2)}`),
+    );
   }
   if (!doc.has(key)) return insertAt(source, source.length, section(source, render({ [key]: [item] })));
   const node = doc.createNode(item);
@@ -72,4 +77,36 @@ export function insertEntry(source: string, path: string[], key: string, value: 
 /** `{ a: { b: { key: value } } }` for the path `a, b`. */
 function nest(path: string[], key: string, value: unknown): unknown {
   return path.reduceRight<unknown>((inner, name) => ({ [name]: inner }), { [key]: value });
+}
+
+/**
+ * Adds `key: value` to the item of the list at `listKey` that `match` picks (the first), written in a block, leaving
+ * the rest of the file as it is. An item written on one line is written again as a block. Returns the source as it
+ * was when no item is picked or the item has the key already.
+ */
+export function addToItem(
+  source: string,
+  listKey: string,
+  match: (item: Record<string, unknown>) => boolean,
+  key: string,
+  value: unknown,
+): string {
+  const doc = parseDocument(source);
+  const list = doc.get(listKey, true);
+  if (!isSeq(list)) return source;
+  for (const node of list.items) {
+    if (!isMap(node) || node.range == null) continue;
+    const plain: unknown = node.toJSON();
+    if (typeof plain !== "object" || plain === null || !match({ ...plain })) continue;
+    if (node.items.some((pair) => isScalar(pair.key) && pair.key.value === key)) return source;
+    const indent = " ".repeat(column(source, node.range[0]));
+    if (node.flow !== true) {
+      const lines = render({ [key]: value }).map((line) => `${indent}${line}`);
+      return insertAt(source, node.range[1], lines);
+    }
+    const [first = "", ...rest] = render({ ...plain, [key]: value });
+    const block = [first, ...rest.map((line) => `${indent}${line}`)].join("\n");
+    return `${source.slice(0, node.range[0])}${block}${source.slice(node.range[1])}`;
+  }
+  return source;
 }

@@ -208,3 +208,31 @@ function merge2(a: Shape, b: Shape): Shape {
   }
   return typeOf(a) === typeOf(b) && typeOf(a) !== "any" ? { type: typeOf(a) } : {};
 }
+
+/**
+ * A shape written in the design's notation, the reverse of `fieldsShape`: a field that isn't required (or may be null)
+ * ends in `?`, a list is `type[]`, an object with stated fields is a map, a list of such objects is a list of one map,
+ * and an inside that isn't stated is `object`, `array` or `any`. A shape that has no fields is `{}`.
+ */
+export function shapeFields(shape: Shape): Fields {
+  const fields: Fields = {};
+  const always = Array.isArray(shape.required) ? shape.required : [];
+  for (const [name, inner] of Object.entries(shape.properties ?? {})) {
+    const optional = !always.includes(name) || nullable(inner);
+    fields[optional ? `${name}?` : name] = fieldValue(inner);
+  }
+  return fields;
+}
+
+function isMapShape(shape: Shape): boolean {
+  return typeOf(shape) === "object" && shape.properties !== undefined && shape.additionalProperties !== true;
+}
+
+function fieldValue(shape: Shape): string | Fields | [Fields] {
+  const type = typeOf(shape);
+  if (isMapShape(shape)) return shapeFields(shape);
+  if (type === "array" && shape.items !== undefined) {
+    return isMapShape(shape.items) ? [shapeFields(shape.items)] : `${typeOf(shape.items)}[]`;
+  }
+  return type;
+}

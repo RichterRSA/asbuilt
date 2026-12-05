@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { compareShapes, fieldsShape, flatten, type Shape } from "./shape.ts";
+import type { Fields } from "../design/schema.ts";
+import { compareShapes, fieldsShape, flatten, type Shape, shapeFields } from "./shape.ts";
 
 const obj = (properties: Record<string, Shape>, required: string[] = Object.keys(properties)): Shape => ({
   type: "object",
@@ -63,5 +64,60 @@ describe("shapes", () => {
     expect(compareShapes(undefined, obj({ a: { type: "string" } }), { needs: "all", unread: true })).toEqual([
       { kind: "missing", path: "a" },
     ]);
+  });
+});
+
+describe("shapeFields", () => {
+  const same = (a: Shape, b: Shape) =>
+    compareShapes(a, b, { needs: "all", unread: true }).length === 0 &&
+    compareShapes(b, a, { needs: "all", unread: true }).length === 0;
+
+  const shapes: Record<string, Shape> = {
+    flat: obj({ id: { type: "string" }, n: { type: "integer" } }, ["id"]),
+    nested: obj({
+      owner: obj({ name: { type: "string" }, tags: { type: "array", items: { type: "string" } } }, ["name"]),
+    }),
+    objects: obj({
+      value: { type: "array", items: obj({ no: { type: "string" }, slot: { type: "number" } }, ["no"]) },
+    }),
+    open: obj({
+      meta: { type: "object" },
+      list: { type: "array" },
+      any: {},
+      objs: { type: "array", items: { type: "object", additionalProperties: true } },
+    }),
+    nullable: obj({ a: { type: ["string", "null"] }, b: { type: "boolean" } }),
+    empty: obj({}),
+  };
+
+  it.each(Object.entries(shapes))("writes %s so that it reads back as the same shape", (_, shape) => {
+    expect(same(fieldsShape(shapeFields(shape)), shape)).toBe(true);
+  });
+
+  it("writes the design's notation", () => {
+    expect(shapeFields(shapes.objects as Shape)).toEqual({ value: [{ no: "string", "slot?": "number" }] });
+    expect(shapeFields(shapes.open as Shape)).toEqual({
+      meta: "object",
+      list: "array",
+      any: "any",
+      objs: "object[]",
+    });
+    expect(shapeFields(shapes.nullable as Shape)).toEqual({ "a?": "string", b: "boolean" });
+  });
+
+  it("is the reverse of fieldsShape for fields", () => {
+    const fields: Fields = {
+      id: "string",
+      "note?": "string[]",
+      owner: { name: "string", "age?": "integer" },
+      rows: [{ no: "string", "tags?": "any[]" }],
+      raw: "object",
+      list: "array",
+      free: "any",
+      grid: "array[]",
+      objs: "object[]",
+      none: {},
+    };
+    expect(shapeFields(fieldsShape(fields))).toEqual(fields);
   });
 });

@@ -73,6 +73,21 @@ and the connection to it is `via: http`.
 component to a collection or an external. Since the diff compares the kinds of connection a design draws, drawing all of
 them leaves no drift.
 
+**Contracts.** On a connection `via: http` for which the scan has shapes for routes, the draft writes `contract` (see
+[design.md](design.md#contracts)), with an operation for each route that has fields:
+
+- To a service, the routes are those of its endpoints that callers reach (see
+  [scan.md](scan.md#contracts)). `request` and `response` are the receiver's shapes, and where it has none, those of the
+  callers, several callers merged into one object with the fields of all, required where all have them.
+- To an external there is no receiver, so the route is each call's own method and path (`GET /latest`), with the
+  callers' shapes. A call without a method or with a path that isn't literal gives none.
+- `version` is the version the code states for the routes, when it states exactly one.
+
+A body with no fields to write gives no `request` or `response`, and a route with neither gives no operation. A
+contract that would add a mismatch the code doesn't already show between the design, the receiver and the callers is
+left out and reported, so the draft's diff holds to the test above. A connection with a contract is written in a
+block, not on one line.
+
 ## Several repos
 
 `asbuilt init <repo> <repo>…` drafts one design of a system whose code is in several repositories, into the first
@@ -108,7 +123,11 @@ changing and removing nothing:
 - a datastore the code reaches that no design datastore detects (with its collections, and its external if it is in
   Business Central and the design lacks it); a collection a datastore lacks;
 - an external for a host the design's externals don't detect;
-- connections, to `system.yaml` (with `via`) or the service file.
+- connections, to `system.yaml` (with `via`) or the service file, with the `contract` a new `http` connection would
+  have drafted;
+- a `contract`, drafted as above, to a connection of `system.yaml` that has none (not drift, but the draft's own part of
+  a connection): a connection with a contract is never touched, and a connection written on one line is written again
+  as a block to hold it.
 
 A route, topic or action whose file is in no component gets a component made as above (the folder under the service's
 source root, or `main`), added to the service file; when the file is in no service either, it is reported as not added.

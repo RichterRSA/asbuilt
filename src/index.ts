@@ -1,5 +1,13 @@
 export { changeReport, main as cli, report } from "./cli.ts";
-export { compareShapes, fieldsShape, flatten, type Mismatch, type Shape, type Slot } from "./contract/shape.ts";
+export {
+  compareShapes,
+  fieldsShape,
+  flatten,
+  type Mismatch,
+  type Shape,
+  type Slot,
+  shapeFields,
+} from "./contract/shape.ts";
 export { checkDesign, type Design, type Problem } from "./design/check.ts";
 export { endpointId, slug } from "./design/ids.ts";
 export { jsonSchemas } from "./design/json-schema.ts";
@@ -89,6 +97,7 @@ export {
 } from "./scan/blind.ts";
 export { blindReportLines, enrichBlindCalls } from "./scan/blind-report.ts";
 export { type Change, compareDiffs, unchanged } from "./scan/change.ts";
+export { type ContractExchange, contractExchanges } from "./scan/contracts.ts";
 export { type Diff, type DiffItem, type DiffProblem, diff, type FoundEndpoint, type State } from "./scan/diff.ts";
 export { likelyRenames, type Rename } from "./scan/renames.ts";
 export { checkouts, otherRepos, primaryRepo } from "./scan/repos.ts";

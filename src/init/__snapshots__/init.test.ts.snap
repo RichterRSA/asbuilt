@@ -1,5 +1,68 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`init on each example > drafts a contract in the style of the designs 1`] = `
+"# yaml-language-server: $schema=https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/system.schema.json
+asbuilt: "0.1"
+system: shop
+
+services:
+  api:
+    kind: service
+    paths: [api/**]
+    detect: [{ env: API_BASE_URL }]
+  web:
+    kind: web
+    paths: [web/**]
+
+externals:
+  fx-rates:
+    detect: [{ host: api.fx-rates.example }]
+  payments:
+    detect: [{ env: PAYMENTS_BASE_URL }]
+  sendgrid:
+    detect: [{ package: pkg:npm/@sendgrid/mail }]
+
+datastores:
+  mongodb:
+    kind: document
+    detect: [{ package: pkg:npm/mongodb }]
+    collections:
+      customers: {}
+      orders: {}
+
+connections:
+  - { from: service:api, to: datastore:mongodb, via: driver }
+  - from: service:api
+    to: external:fx-rates
+    via: http
+    contract:
+      operations:
+        GET /latest:
+          response:
+            rate: number
+  - from: service:api
+    to: external:payments
+    via: http
+    contract:
+      operations:
+        POST /charges:
+          request:
+            reference: any
+            amount: any
+  - { from: service:api, to: external:sendgrid, via: sdk }
+  - from: service:web
+    to: service:api
+    via: http
+    contract:
+      operations:
+        GET /orders/{id}:
+          response:
+            id: string
+            status: string
+            totalCents: number
+"
+`;
+
 exports[`init on each example > drafts the style of a small design 1`] = `
 "# yaml-language-server: $schema=https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/system.schema.json
 asbuilt: "0.1"

@@ -2,6 +2,15 @@
 
 The design format, the facts protocol and the library are 0.x drafts: a minor version may change any of them.
 
+## 0.6.1
+
+- `init` drafts contracts: where the code shows shapes for the routes of an `http` connection, the draft writes
+  `contract` on it, from the receiver's shapes (else the callers') and the version the code states
+  ([init.md](spec/init.md)). `init --add` adds a contract to a connection that has none, and changes nothing else.
+- Library, additive only: `contractExchanges` and `ContractExchange`, the design, the receiver and each caller of every
+  route with the evidence of each side, which `diff` is built on; and `shapeFields`, the reverse of `fieldsShape`.
+  Nothing that 0.6.0 exported changed.
+
 ## 0.6.0
 
 - Contracts: a connection `via: http` can carry a `contract` in `system.yaml`, the fields of the body sent and of the
@@ -16,7 +25,7 @@ The design format, the facts protocol and the library are 0.x drafts: a minor ve
 - Library, additive only: `DiffProblem.contract`, `Scan.calls`, the endpoints' `request`, `response` and `version`, the
   `route.version`, `http.sent` and `http.read` facts, the `shape` kind of `unread`, and `compareShapes`, `fieldsShape`
   and `flatten`. Nothing that 0.5 exported changed.
-- Not in 0.6: `init` doesn't draft contracts, and the map doesn't show them yet.
+- Not in 0.6: `init` doesn't draft contracts (0.6.1 does), and the map doesn't show them yet.
 
 ## 0.5.0
 

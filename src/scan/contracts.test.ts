@@ -6,6 +6,7 @@ import type { Design } from "../design/check.ts";
 import { loadDesign } from "../design/load.ts";
 import { failsCheck } from "./base.ts";
 import { compareDiffs } from "./change.ts";
+import { compareContracts, contractExchanges } from "./contracts.ts";
 import { diff } from "./diff.ts";
 import { scanRepo } from "./run.ts";
 
@@ -111,5 +112,59 @@ describe("a mismatch between a BC API page and the Functions that read it", () =
     expect(change.problems.map((p) => p.contract?.from)).toEqual(["service:func-node"]);
     expect(failsCheck(change)).toBe(true);
     expect(failsCheck(compareDiffs(after, after))).toBe(false);
+  });
+});
+
+describe("the sides of each contract", () => {
+  it("gives the design, the receiver and each caller of a route, with the evidence of each", async () => {
+    const design = await load();
+    const scan = await scanRepo(BC, design, { repos });
+    const exchanges = contractExchanges(design, scan);
+    expect(exchanges.map((e) => `${e.from} ${e.to}`)).toEqual([
+      "service:func-py service:bc",
+      "service:func-node service:bc",
+    ]);
+    const py = exchanges[0];
+    expect(py).toMatchObject({
+      ref: `contract:service:func-py service:bc ${ROUTE}`,
+      route: ROUTE,
+      state: "both",
+      version: { design: "v1.0", code: { value: "v1.0", at: { file: "src/Pages/ContainerApi.Page.al", line: 8 } } },
+    });
+    expect(py?.design?.response?.properties?.value?.items?.properties).toHaveProperty("containerNo");
+    expect(py?.design?.request).toBeUndefined();
+    expect(py?.receiver?.response?.at).toMatchObject({ file: "src/Pages/ContainerApi.Page.al", line: 8 });
+    expect(py?.callers).toHaveLength(1);
+    expect(py?.callers[0]).toMatchObject({
+      service: "func-py",
+      method: "GET",
+      at: { file: "func-py:function_app.py", line: 12 },
+    });
+    expect(py?.callers[0]?.read).toBeDefined();
+    expect(py?.callers[0]).not.toHaveProperty("sent");
+  });
+
+  it("is what the contract items and problems of the diff are made of", async () => {
+    const design = await load();
+    const scan = await scanRepo(BC, design, { repos });
+    const { items, problems } = compareContracts(design, scan);
+    expect(items.map((i) => [i.ref, i.state])).toEqual(contractExchanges(design, scan).map((e) => [e.ref, e.state]));
+    expect(problems.length).toBeGreaterThan(0);
+    expect(diff(design, scan).problems.filter((p) => p.contract !== undefined)).toEqual(problems);
+  });
+
+  it("has an exchange with no ref for a call the design has no contract for", async () => {
+    const design = await load();
+    for (const connection of design.system.connections ?? []) delete connection.contract;
+    const scan = await scanRepo(BC, design, { repos });
+    const exchanges = contractExchanges(design, scan);
+    expect(exchanges.length).toBe(2);
+    for (const exchange of exchanges) {
+      expect(exchange.ref).toBeUndefined();
+      expect(exchange.state).toBeUndefined();
+      expect(exchange.design).toBeUndefined();
+      expect(exchange.receiver?.response).toBeDefined();
+      expect(exchange.route).toBe(ROUTE);
+    }
   });
 });

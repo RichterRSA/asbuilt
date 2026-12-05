@@ -9,6 +9,7 @@ import { placement } from "../scan/place.ts";
 import { buildScan } from "../scan/scan.ts";
 import { appsOf } from "./apps.ts";
 import { type Components, componentsFor } from "./components.ts";
+import { draftContracts } from "./contracts.ts";
 import { escapeGlob } from "./glob.ts";
 import { serviceKind, viaOfExternal } from "./guess.ts";
 import { idOf, serviceId, unique } from "./names.ts";
@@ -133,6 +134,7 @@ export function drawConnections(
       });
   const connections = drawn(scan.connections, true).sort(byPair);
   if (connections.length > 0) system.connections = connections;
+  skipped.push(...draftContracts(design, scan));
   for (const id of Object.keys(design.services)) {
     const inner = drawn(
       scan.inner.filter((connection) => connection.from.startsWith(`component:${id}/`)),
