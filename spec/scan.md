@@ -97,7 +97,12 @@ outside the repository.
 `evidence` entries are `{ file, line, by }`, and `covers` entries name their extractor in `by` too. `handlers` are the
 names of the functions handling an endpoint, where the code names them. An endpoint may also have `source`, for a topic,
 and `stated`: each value the code states for `auth` or `once`, at the first place it does (`{ field, value, at }`).
-`checked` lists the kinds of fact some extractor looked for in the service's files. A service may also have `blind`
+An endpoint found with a shape has `request` and `response`: each `{ shape, at }`, the shape as the fact wrote it
+(see [facts.md](facts.md#shapes)) and the evidence of the fact that gave it; a route fact's `version` is `{ value, at }`.
+When several facts reach one endpoint (a pattern, or a route read from more than one file), the first with a shape
+gives it. A scan has `calls`: one entry for each `http` fact that has a `sent` or `read` shape, `{ from, to, method?,
+path?, sent?, read?, at }`, where `from` is the service, `to` the references the call reaches (as for connections) and
+`path` the part of the URL after its host. `checked` lists the kinds of fact some extractor looked for in the service's files. A service may also have `blind`
 when the scan detects blind spots: unexplained start roots (non-library services with low reachability from known
 entry points), unread source languages, dropped (`unread`) calls, or unresolved imports. A scan may also have `absent`, the
 other repos it didn't read (see [Several repos](#several-repos)), and `warnings`, for people: what an extractor
@@ -146,6 +151,57 @@ keeps its history, and leaves the rest of the file as it was:
   - { id: post-webhooks-payment, route: POST /hooks/payfast, component: routes }
 ```
 
+## Contracts
+
+A contract is compared where there are two sides to it. For each HTTP call the scan has a shape for (`calls`), the
+**receiver** is the endpoint of a service in the call's `to` whose route the call's URL ends in (the match of a `route:
+true` hint, see [design.md](design.md#detect)). The call is the **caller**. The design's contract for the connection,
+when it has one, is the third party: the agreed shape, found by the operation whose route is the endpoint's.
+
+Each direction is a chain of **sender** to **reader**, with the design in the middle when it has an operation for the
+route, and compared pair by pair for whatever is there:
+
+| Direction | Chain |
+| --- | --- |
+| request | the caller's `sent`, then the design's `request`, then the receiver's `request` |
+| response | the receiver's `response`, then the design's `response`, then the caller's `read` |
+
+A shape is read as a table of paths: `value[].containerNo` is the field `containerNo` of the items of `value`. A path
+under a field whose type is `any`, `object` or `array` without a stated inside is open and not compared. For each pair
+the diff reports a mismatch, as a **problem**, of one of these kinds:
+
+| Mismatch | When |
+| --- | --- |
+| `missing` | The reader needs a field the sender doesn't have. A caller's `read` needs every field it lists; a design's or a receiver's `request` needs the fields that are required |
+| `unread` | A request's sender has a field its reader doesn't have: sent, and nobody reads it. Not reported for a response, where a sender is expected to say more than any one reader uses |
+| `type` | The field is in both and its types differ, where neither is `any` (`integer` and `number` match) |
+| `version` | The design's `version` and the version the code states for the route differ, ignoring a leading `v` |
+
+Every mismatch names the connection, the route, the direction and the field, and gives evidence for each side that
+has it: the file and line of the fact that gave the shape (the handler, the API page, the call), and for the design, the
+file of `system.yaml`. It is `DiffProblem` with a `contract` field holding the same, so a tool can show both sides.
+So it fails `check`, and in `check --base` it is new when the base didn't have the same mismatch, as any problem is.
+
+```
+contract service:scan-function -> service:yard-planner GET /api/harbourline/yard/v1.0/companies({companyId})/containers:
+  response field value[].containerNo is read by scan-function (scan-function:function_app.py:14) but not sent by
+  yard-planner (src/Pages/ContainerApi.Page.al:14).
+```
+
+A shape one side doesn't have is not a mismatch: nothing is compared with it. Each operation of a design's contract is
+an item, `contract:<from> <to> <route>` (`from` and `to` as in the connection), with a state:
+
+| State | When |
+| --- | --- |
+| both | The receiver's endpoint is found, and at least one side's shape was read for it |
+| planned | The receiver's service was read for routes and the route isn't there |
+| unchecked | A route was found but no extractor could read its shape, or the receiver's service wasn't read for routes |
+
+A contract in the code with no design for it isn't drift: the code's two sides are compared, and nothing is added to the
+design. Where a stack can't show a shape, the blind spot is reported as for any other call (see
+[facts.md](facts.md#shapes)): an `unread` fact of `kind: "shape"` appears in the service's `blind` diagnostics and in
+"What asbuilt couldn't see", never failing a check.
+
 ## The command
 
 ```
@@ -153,6 +209,7 @@ asbuilt facts [repo]                      the facts, as JSON Lines
 asbuilt scan  [repo] [--design <dir>]     the scan, as JSON
 asbuilt diff  [repo] [--design <dir>]     the diff: drift, planned and problems in full; --all lists the rest
 asbuilt check [repo] [--design <dir>]     the diff; exits 1 on drift, in an item or a connection, or a problem
+                                          (a contract mismatch is a problem)
 asbuilt check [repo] --base <ref> [--markdown]
                                           what the work since <ref> moved; exits 1 when it adds drift or a
                                           problem, or removes designed code

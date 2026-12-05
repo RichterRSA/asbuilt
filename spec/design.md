@@ -165,9 +165,10 @@ An external that only calls in (a cron outside the repo, a webhook sender) has n
 | `detect` | no | How to recognise access to it |
 | `collections` | no | Map of real name to `{ about? }`: its tables, collections, containers or topics. The name is the match key. Without it, the collections the scan finds are shown but not compared |
 
-**`connections`**: a list of `{ from, to, via?, about? }`. `from` and `to` are references to services, externals or
-datastores. `via` is `http`, `sdk`, `driver`, `queue`, `import` or `other`. A connection has no id: the pair `from`,
-`to` is its identity, so each pair appears once.
+**`connections`**: a list of `{ from, to, via?, contract?, about? }`. `from` and `to` are references to services,
+externals or datastores. `via` is `http`, `sdk`, `driver`, `queue`, `import` or `other`. A connection has no id: the
+pair `from`, `to` is its identity, so each pair appears once. A connection `via: http` may carry a `contract`, the shape
+of what crosses it (see [Contracts](#contracts)).
 
 **`extractors`**: map of id to `{ run, options?, about? }`: extractor programs the repository brings, for code the
 built-in extractors don't read (see [facts.md](facts.md#the-protocol)). `run` is the command and its arguments, a list
@@ -272,6 +273,72 @@ endpoint of the component its file is in, and the second endpoint needs an `id`,
 **`connections`**: as in `system.yaml`, between components of this service and the things it uses (components,
 services, externals, datastores, collections). Inner connections are optional. When a service file has none, the scan's
 inner connections are shown but not compared; when it has any, they are compared like the system's.
+
+## Contracts
+
+A **contract** says what crosses an HTTP connection: for each route the caller uses, the fields of the body the caller
+sends (`request`) and of the body that comes back (`response`). It is written on the connection, in `system.yaml`, so a
+change to it is reviewed like any other change to the design, and both sides are compared with it (see
+[scan.md](scan.md#contracts)).
+
+```yaml
+connections:
+  - from: service:scan-function
+    to: service:yard-planner
+    via: http
+    contract:
+      version: v1.0
+      operations:
+        "GET /api/harbourline/yard/v1.0/companies({companyId})/containers":
+          response:
+            value:
+              - containerNo: string
+                slot?: string
+                kind?: string
+        "POST /api/ClassifyScan":
+          request:
+            containerNo: string
+            scanId: integer
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `version` | no | A label for the agreed version of the contract: `v1.0`, `2`, any text on one line. Compared with the version the code states (below) |
+| `operations` | yes | Map of route to what crosses it. The key is a route as an endpoint writes it, `POST /orders/{id}/refund`, without wildcards |
+| `request`, `response` | no | The fields of the JSON body sent in the call, and of the body of the answer to it. A route needs at least one |
+
+An operation's key names a route of the receiving side: the endpoint of the `to` service whose route is the same one,
+whatever its parameters are called (`{id}` and `{companyId}` match). When `to` is an external, no endpoint is
+scanned, so the operation's key is the route as the caller's URL ends in it, and only the caller's side is compared.
+An operation's route is declared once per connection.
+
+**Shapes.** A shape is a map of field name to what the field holds. A field's name is its real name in the body, as
+the code spells it (`containerNo`, `@odata.etag`); it is the key, so it is also what the code is matched by. A name
+that ends in `?` marks an optional field and the `?` isn't part of the name, so a field whose real name ends in `?`
+can't be written.
+
+| Written | Means |
+| --- | --- |
+| `containerNo: string` | A required field of this type |
+| `slot?: string` | An optional field: the body may leave it out |
+| `tags: string[]` | A required list of values of one type |
+| `address:` followed by a map | A required object with these fields |
+| `value:` followed by a list holding one map | A required list of objects with these fields |
+
+The types are `string`, `number`, `integer`, `boolean`, `object` (an object whose fields aren't stated), `array` (a list
+whose items aren't stated) and `any`. `date` and `datetime` are `string`: the body is JSON and holds text. `integer` and
+`number` match each other, since JSON has one number type, and `any` matches every type. A field whose type isn't
+stated is `any`. A shape is **closed** where it lists the fields of an object: a field that isn't listed isn't there.
+`object`, `array` and `any` leave what is inside open: nothing in it is compared.
+
+**Version.** `version` is only a label. It is compared with the version the code states, where the code states one:
+a Business Central API page's `APIVersion`. A route that states its own version in its path (`/v1.0/`) is matched by
+its path, not by this field. A contract that changes without a new `version` shows in the diff of the change, as any
+edit of the design does; asbuilt doesn't judge whether an edit warrants a new version.
+
+**What isn't a contract.** Status codes, headers, query parameters and path parameters are not compared; only the body.
+A body that isn't JSON isn't described. Messages on a queue are not contracts here: a queue's topic is already a
+collection of its datastore.
 
 ## Planned, drift and proposals
 

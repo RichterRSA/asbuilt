@@ -62,17 +62,17 @@ Every fact has:
 
 | Kind | Fields | Example |
 | --- | --- | --- |
-| `route` | `method`, `path`, `handler?`, `auth?`, `request?`, `response?` | A handler for `POST /orders`. `auth` is what a caller must present, as the design writes it (`none`, `user`, `service`, `signature`, `key`, `other`), when the code says. `request` and `response` are JSON Schemas when the extractor can read them from validation code |
+| `route` | `method`, `path`, `handler?`, `auth?`, `version?`, `request?`, `response?` | A handler for `POST /orders`. `auth` is what a caller must present, as the design writes it (`none`, `user`, `service`, `signature`, `key`, `other`), when the code says. `version` is the version the code states for the route (a Business Central API page's `APIVersion`). `request` is the shape of the JSON body the handler reads and `response` of the body it answers with, when the extractor can read them (see [Shapes](#shapes)) |
 | `schedule` | `name`, `cron?`, `once?`, `handler?` | A timer or cron registration. `once` is `true` for work set to run once, later (a delayed task), `false` for work that repeats, absent when the code doesn't say. The `at` is the handler's location when the extractor knows where the handler is, otherwise where the schedule is registered |
 | `subscribe` | `topic`, `source?`, `store?`, `handler?` | A handler for a queue, topic or event. `source` is what delivers it (below); `store` is the client of the queue or storage it reads, as for `data` |
 | `action` | `name`, `file` | A function the client calls directly, such as an export of a `"use server"` file |
 | `publish` | `topic`, `store?` | Code that sends to a queue or topic. `store` as for `subscribe` |
 | `package` | `package` (a purl) | Use of a package that matters: an SDK, a driver. Not every import |
-| `http` | `method?`, `url` | An outbound HTTP call. `url` is `{ literal }` or `{ env, path? }` when built from an environment variable |
+| `http` | `method?`, `url`, `sent?`, `read?` | An outbound HTTP call. `url` is `{ literal }` or `{ env, path? }` when built from an environment variable. `sent` is the shape of the JSON body the call sends and `read` the shape of the fields of the answer that the code uses, when the extractor can read them (see [Shapes](#shapes)) |
 | `env` | `name` | A read of an environment variable |
 | `data` | `store`, `collection`, `op?` | Access to a collection or table. `store` is `{ package }` or `{ env }`, whatever identifies the client; `op` is `read`, `write`, `delete` or `index`, left out when the code doesn't show which |
 | `import` | `to` | This file imports `to`, another file in the repo |
-| `unread` | `kind`, `detail`, `reason?`, `fn?`, `param?` | A call or import an extractor saw but couldn't read (diagnostic only; never in `covers` or drift). `kind` is what it would have been (`http`, `import`, `route`, `data`, `schedule`, `subscribe`, `publish`, `action`); `fn` and `param` name the enclosing function and parameter when the target was a parameter |
+| `unread` | `kind`, `detail`, `reason?`, `fn?`, `param?` | A call or import an extractor saw but couldn't read (diagnostic only; never in `covers` or drift). `kind` is what it would have been (`http`, `import`, `route`, `data`, `schedule`, `subscribe`, `publish`, `action`, and `shape` for a body whose fields couldn't be read); `fn` and `param` name the enclosing function and parameter when the target was a parameter |
 
 A `source` is one of:
 
@@ -96,8 +96,49 @@ Examples, one per line on the wire:
 {"fact":"schedule","name":"sendDailyDigest","cron":"0 7 * * *","at":{"file":"api/src/jobs/digest.ts","line":9},"by":"node-cron"}
 {"fact":"package","package":"pkg:npm/@sendgrid/mail","at":{"file":"api/src/clients/mail.ts","line":1},"by":"packages"}
 {"fact":"http","method":"POST","url":{"env":"PAYMENTS_BASE_URL","path":"/charges"},"at":{"file":"api/src/clients/payments.ts","line":8},"by":"fetch"}
+{"fact":"route","method":"POST","path":"/orders","request":{"type":"object","properties":{"sku":{"type":"string"},"qty":{"type":"integer"}},"required":["sku","qty"]},"at":{"file":"api/src/routes/orders.ts","line":14},"by":"fastify"}
+{"fact":"http","method":"GET","url":{"env":"PAYMENTS_BASE_URL","path":"/charges/{}"},"read":{"type":"object","properties":{"status":{"type":"string"}}},"at":{"file":"api/src/clients/payments.ts","line":20},"by":"fetch"}
 {"fact":"data","store":{"package":"pkg:npm/mongodb"},"collection":"orders","op":"write","at":{"file":"api/src/db/orders.ts","line":21},"by":"mongodb"}
 ```
+
+## Shapes
+
+A shape is the fields of a JSON body, as a JSON Schema object written to the subset below. Every extractor that reads
+one writes the same subset, so the core compares them without knowing where they came from.
+
+| Keyword | Means |
+| --- | --- |
+| `type` | `string`, `number`, `integer`, `boolean`, `object`, `array` or `null`; a list of types with `null` in it is that type, optional. Left out, any type |
+| `properties` | An object's fields, each a shape |
+| `required` | The names of the fields that are always there |
+| `items` | An array's item shape |
+| `additionalProperties` | `true` when the object has fields it doesn't list. Left out, an object that has `properties` is closed |
+
+Anything else (`anyOf`, `$ref`, `enum`, formats) is ignored, and a field it describes is `any`: an extractor writes
+what it can read and leaves the rest open, never a guess. A date is `{ "type": "string" }`.
+
+Where a shape comes from decides what it means:
+
+| Fact field | The shape is | `required` means |
+| --- | --- | --- |
+| `route.request` | The body the handler reads | The handler's validation demands it |
+| `route.response` | The body the handler answers with, when it succeeds | The handler always sends it |
+| `http.sent` | The body the call sends | The code always sets it |
+| `http.read` | The fields of the answer the code uses, and nothing it ignores | Not used: every field listed is one the code uses |
+
+A shape is only written where the extractor reads all of it: a response built by a helper, or a body passed on as it
+was, gives no shape, and an `unread` fact with `kind: "shape"` says that something was there and couldn't be read. A
+`route` or `http` fact with no shape and no `unread` says nothing: no extractor looked.
+
+Which built-in extractors read shapes, and from what:
+
+| Extractor | Receiving (`route`) | Calling (`http`) |
+| --- | --- | --- |
+| `al` | An API page's fields, typed by its source table's fields | Not read: a body built with `JsonObject` is an `unread` shape |
+| `fastify`, `express`, `nextjs`, `azure-functions` (Node.js) | `request`: a Zod schema or TypeScript type the handler parses the body with; `response`: the object literal, Zod-typed value or TypeScript type it answers with | |
+| `outbound` (JavaScript, TypeScript) | | `sent`: an object literal, or a typed or Zod-checked value, as the body; `read`: a Zod schema or TypeScript type the answer is parsed with, or the properties the code reads from the parsed answer |
+| `python-azure-functions` | `request`: the properties the handler reads from `req.get_json()`; `response`: a dict literal passed to `json.dumps` or `HttpResponse` | |
+| `python` | | `sent`: a dict literal passed as `json=`; `read`: the keys the code reads from `.json()` |
 
 ## App settings
 
