@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { main } from "../cli.ts";
 import type { Design } from "../design/check.ts";
 import { loadDesign } from "../design/load.ts";
+import { failsCheck } from "./base.ts";
+import { compareDiffs } from "./change.ts";
 import { diff } from "./diff.ts";
 import { scanRepo } from "./run.ts";
 
@@ -99,5 +101,15 @@ describe("a mismatch between a BC API page and the Functions that read it", () =
       "unchecked",
       "unchecked",
     ]);
+  });
+
+  it("fails a change only for the mismatch it brings, not one the base already had", async () => {
+    const design = await load();
+    const after = diff(design, await scanRepo(BC, design, { repos }));
+    const before = { ...after, problems: after.problems.filter((p) => p.contract?.from !== "service:func-node") };
+    const change = compareDiffs(before, after);
+    expect(change.problems.map((p) => p.contract?.from)).toEqual(["service:func-node"]);
+    expect(failsCheck(change)).toBe(true);
+    expect(failsCheck(compareDiffs(after, after))).toBe(false);
   });
 });
