@@ -212,7 +212,7 @@ export function bodyReads(root: Node, isBody: (node: Node) => boolean, scope: Sc
   if (unread && typed.size === 0) return { unread };
   const shape = toShape(tree, "", typed);
   const hasFields = tree.props.size > 0 || tree.item !== undefined;
-  return !seen || (!hasFields && !tree.open) ? { unread } : { shape, unread };
+  return !seen || !hasFields ? { unread } : { shape, unread };
 }
 
 /** Whether an identifier is the name of a member or of a property, not a use of a value of that name. */

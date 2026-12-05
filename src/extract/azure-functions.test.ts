@@ -292,3 +292,40 @@ describe("azure-functions: coverage", () => {
     expect((await run("", { "api/src/a.ts": "app.get('x', { handler: h });" })).facts).toEqual([]);
   });
 });
+
+describe("azure-functions: shapes", () => {
+  it("reads the body a handler takes and the jsonBody it returns, from a handler in place or named", async () => {
+    const { facts } = await run(
+      [
+        "const Scan = z.object({ containerNo: z.string(), weight: z.number().optional() });",
+        "async function classify(request: HttpRequest, context: InvocationContext) {",
+        "  const scan = Scan.parse(await request.json());",
+        "  return { status: 200, jsonBody: { kind: 'dry', slot: 4 } };",
+        "}",
+        "app.http('ClassifyScan', { methods: ['POST'], route: 'ClassifyScan', handler: classify });",
+        "app.get('health', async () => ({ jsonBody: { ok: true } }));",
+        "app.post('echo', async (request) => ({ jsonBody: await request.json() }));",
+      ].join("\n"),
+      {},
+    );
+    const route = (path: string) => {
+      const found = facts.find((fact) => fact.fact === "route" && fact.path === path);
+      if (found?.fact !== "route") throw new Error(path);
+      return found;
+    };
+    expect(route("/api/ClassifyScan").request).toEqual({
+      type: "object",
+      properties: { containerNo: { type: "string" }, weight: { type: "number" } },
+      required: ["containerNo"],
+    });
+    expect(route("/api/ClassifyScan").response?.properties).toEqual({
+      kind: { type: "string" },
+      slot: { type: "number" },
+    });
+    expect(route("/api/health").response?.properties).toEqual({ ok: { type: "boolean" } });
+    expect(route("/api/echo").response).toBeUndefined();
+    expect(facts.filter((fact) => fact.fact === "unread")).toMatchObject([
+      { kind: "shape", detail: "response of POST /api/echo" },
+    ]);
+  });
+});

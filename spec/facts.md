@@ -261,7 +261,9 @@ one), or that comes from a spread, leaves that fact out; a `schedule` that isn't
 a `cron`, and an `authLevel` or `connection` that isn't one gives the fact without `auth` or `store`. Event Grid
 triggers (`app.eventGrid`) name nothing the code states, so they give nothing, nor do other kinds of binding (Cosmos DB
 outputs, tables, SQL), `app.generic`, or `app.setup`. Functions registered by code that loops or calls a helper aren't
-seen. It covers `route`, `schedule`, `subscribe` and `publish` in each such package's folder.
+seen. In the v4 model, each `route` has the shapes its handler has (see [Shapes](#shapes)): the body from `await request.json()`,
+the answer from the `jsonBody` it returns (or `body: JSON.stringify(…)`). The v3 model's handlers, which answer through
+`context.res`, give no shape. It covers `route`, `schedule`, `subscribe` and `publish` in each such package's folder.
 
 **`python-azure-functions`.** A folder with a `host.json` is a function app when a Python file in it imports
 `azure.functions` (`import azure.functions`, `from azure.functions import …`, `from azure import functions`) or its

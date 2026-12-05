@@ -14,6 +14,7 @@ import {
 } from "./azure-functions-common.ts";
 import { functionJson } from "./azure-functions-v3.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
+import { resolveHandler, withShapes } from "./js/handler-shapes.ts";
 import { filesOf, repoPackages } from "./js/packages.ts";
 import {
   child,
@@ -27,6 +28,7 @@ import {
   stringOf,
   walk,
 } from "./js/parse.ts";
+import { type Scope as Code, scopeLoader } from "./js/scope.ts";
 
 /**
  * Azure Functions, Node.js. An app is a package that depends on `@azure/functions`. It is read in the v4 programming
@@ -70,6 +72,7 @@ async function extract(input: ExtractInput): Promise<Extracted> {
   const nested = packages.map((pkg) => pkg.dir);
   const facts = new Map<string, Fact>();
   const covers: Coverage[] = [];
+  const load = scopeLoader(input, packages);
   const add = (found: readonly Fact[]) => {
     for (const fact of found) facts.set(JSON.stringify(fact), fact);
   };
@@ -84,7 +87,8 @@ async function extract(input: ExtractInput): Promise<Extracted> {
       if (!JS_FILE.test(file) || file.endsWith(".d.ts")) continue;
       const text = await input.read(file);
       if (!text.includes(PACKAGE)) continue;
-      add(registrations(parse(file, text), prefix));
+      const code = await load(file, text);
+      add(registrations(code?.parsed ?? parse(file, text), prefix, code));
     }
   }
   return { facts: [...facts.values()], covers };
@@ -205,7 +209,7 @@ function envName(node: Node | undefined): string | undefined {
   return memberName(node) ?? (node.computed === true ? stringOf(child(node, "property")) : undefined);
 }
 
-function registrations(parsed: Parsed, prefix: string | undefined): Fact[] {
+function registrations(parsed: Parsed, prefix: string | undefined, code: Code | undefined): Fact[] {
   const program = parsed.result.program;
   const scope: Scope = { names: importedNames(program), consts: moduleConsts(program) };
   if (scope.names.app.size === 0 && scope.names.namespaces.size === 0) return [];
@@ -228,7 +232,10 @@ function registrations(parsed: Parsed, prefix: string | undefined): Fact[] {
     const handler = nameOf(handlerNode) ?? nameOf(child(handlerNode ?? node, "id"));
     const found = at(node);
     if (kind === "http" || shortcut !== undefined) {
-      facts.push(...httpFacts(scope, name, shortcut, get, prefix, handler, found));
+      const fn = code === undefined ? undefined : resolveHandler(handlerNode, code);
+      for (const fact of httpFacts(scope, name, shortcut, get, prefix, handler, found)) {
+        facts.push(...(code === undefined || fact.fact !== "route" ? [fact] : withShapes(fact, fn, "azure", code)));
+      }
     } else if (kind === "timer") {
       const cron = cronOf(get);
       facts.push({
