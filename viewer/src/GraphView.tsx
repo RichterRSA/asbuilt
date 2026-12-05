@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import { edgePath } from "./edge-path.ts";
+import { type ErWires, GraphHud } from "./GraphHud.tsx";
 import {
   computeRepoBoxes,
-  edgePath,
   formatViewerEdgePill,
   renderArrowMarkers,
   renderSemanticNode,
@@ -11,6 +12,7 @@ import { GraphInspector } from "./Inspector.tsx";
 import { STATE_COLORS } from "./kinds.ts";
 import { routeOrthogonalEdges } from "./ortho-route.ts";
 import type { MapNode, MapView, State } from "./types.ts";
+import { fitTransform, focusTransform } from "./viewport.ts";
 
 type Props = {
   view: MapView;
@@ -48,7 +50,7 @@ export function GraphView({
   const [hoveredRef, setHoveredRef] = useState<string | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [overrides, setOverrides] = useState<Record<string, Record<string, { x: number; y: number }>>>({});
-  const [erWires, setErWires] = useState<"subtle" | "selected" | "all">("subtle");
+  const [erWires, setErWires] = useState<ErWires>("subtle");
   const [hideUnused, setHideUnused] = useState(false);
   const [transform, setTransform] = useState({ x: 0, y: 0, k: 1 });
   const dragRef = useRef<{ ref: string; sx: number; sy: number; ox: number; oy: number; moved: boolean } | null>(null);
@@ -87,68 +89,16 @@ export function GraphView({
   const nodePos = (n: MapNode) => overrides[viewId]?.[n.ref] ?? { x: n.x, y: n.y };
 
   const fitToView = () => {
-    const el = wrapRef.current;
-    if (!el || view.nodes.length === 0) return;
-    let minX = Infinity;
-    let minY = Infinity;
-    let maxX = -Infinity;
-    let maxY = -Infinity;
-    for (const n of view.nodes) {
-      const p = nodePos(n);
-      minX = Math.min(minX, p.x);
-      minY = Math.min(minY, p.y);
-      maxX = Math.max(maxX, p.x + n.width);
-      maxY = Math.max(maxY, p.y + n.height);
-    }
-    for (const g of view.groups ?? []) {
-      minX = Math.min(minX, g.x);
-      minY = Math.min(minY, g.y);
-      maxX = Math.max(maxX, g.x + g.width);
-      maxY = Math.max(maxY, g.y + g.height);
-    }
-    const rect = el.getBoundingClientRect();
-    const pad = 48;
-    const gw = Math.max(1, maxX - minX);
-    const gh = Math.max(1, maxY - minY);
-    const k = Math.min(1.2, Math.max(0.18, Math.min((rect.width - pad * 2) / gw, (rect.height - pad * 2) / gh)));
-    setTransform({ k, x: (rect.width - gw * k) / 2 - minX * k, y: (rect.height - gh * k) / 2 - minY * k });
+    const rect = wrapRef.current?.getBoundingClientRect();
+    if (rect === undefined || view.nodes.length === 0) return;
+    setTransform(fitTransform(view, nodePos, rect));
   };
 
   useEffect(() => {
-    if (focusRef !== null) {
-      const target = view.nodes.find((n) => n.ref === focusRef);
-      const rect = wrapRef.current?.getBoundingClientRect();
-      if (target !== undefined && rect !== undefined) {
-        const p = nodePos(target);
-        setTransform({
-          k: 0.9,
-          x: rect.width / 2 - (p.x + target.width / 2) * 0.9,
-          y: rect.height / 2 - (p.y + target.height / 2) * 0.9,
-        });
-        return;
-      }
-    }
-    if (focusEdgeId !== null) {
-      const edge = view.edges.find((e) => e.id === focusEdgeId || e.reverse?.id === focusEdgeId);
-      const rect = wrapRef.current?.getBoundingClientRect();
-      if (edge !== undefined && rect !== undefined) {
-        const from = view.nodes.find((n) => n.ref === edge.from);
-        const to = view.nodes.find((n) => n.ref === edge.to);
-        if (from !== undefined && to !== undefined) {
-          const fp = nodePos(from);
-          const tp = nodePos(to);
-          const mx = (fp.x + from.width / 2 + tp.x + to.width / 2) / 2;
-          const my = (fp.y + from.height / 2 + tp.y + to.height / 2) / 2;
-          setTransform({
-            k: 0.9,
-            x: rect.width / 2 - mx * 0.9,
-            y: rect.height / 2 - my * 0.9,
-          });
-          return;
-        }
-      }
-    }
-    fitToView();
+    const rect = wrapRef.current?.getBoundingClientRect();
+    const focused = rect !== undefined ? focusTransform(view, nodePos, rect, focusRef, focusEdgeId) : undefined;
+    if (focused !== undefined) setTransform(focused);
+    else fitToView();
   }, [viewId, focusRef, focusEdgeId]);
 
   const nodeByRef = useMemo(() => new Map(view.nodes.map((n) => [n.ref, n])), [view.nodes]);
@@ -379,40 +329,18 @@ export function GraphView({
         </g>
       </svg>
 
-      <div class="hud-bottom">
-        {returnFlowLabel !== null && (
-          <div class="hud-card">
-            <button type="button" onClick={onBackToFlow}>
-              ← Back to {returnFlowLabel}
-            </button>
-          </div>
-        )}
-        <div class="hud-card">
-          <button type="button" onClick={() => setTransform((t) => ({ ...t, k: Math.max(0.15, t.k * 0.85) }))}>
-            −
-          </button>
-          <span>{Math.round(transform.k * 100)}%</span>
-          <button type="button" onClick={() => setTransform((t) => ({ ...t, k: Math.min(2.6, t.k * 1.18) }))}>
-            +
-          </button>
-          <button type="button" onClick={fitToView}>
-            Fit
-          </button>
-        </div>
-        {isEr && (
-          <div class="hud-card">
-            <span>Wires:</span>
-            {(["subtle", "selected", "all"] as const).map((m) => (
-              <button key={m} type="button" class={erWires === m ? "active" : ""} onClick={() => setErWires(m)}>
-                {m}
-              </button>
-            ))}
-            <button type="button" class={hideUnused ? "active" : ""} onClick={() => setHideUnused((h) => !h)}>
-              Hide unused
-            </button>
-          </div>
-        )}
-      </div>
+      <GraphHud
+        transform={transform}
+        setTransform={setTransform}
+        onFit={fitToView}
+        returnFlowLabel={returnFlowLabel}
+        onBackToFlow={onBackToFlow}
+        isEr={isEr}
+        erWires={erWires}
+        setErWires={setErWires}
+        hideUnused={hideUnused}
+        toggleHideUnused={() => setHideUnused((h) => !h)}
+      />
 
       <GraphInspector
         node={selectedNode}

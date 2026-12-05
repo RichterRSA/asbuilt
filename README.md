@@ -56,7 +56,7 @@ npx @richterrsa/asbuilt check --base origin/main   # only what the work since ma
 npx @richterrsa/asbuilt rename --base origin/main  # write the likely renames since main into the design
 npx @richterrsa/asbuilt init            # draft a design from the code (--add: add the drift to an existing one)
 npx @richterrsa/asbuilt init . ../billing   # one design of two repos, in this one
-npx @richterrsa/asbuilt map             # interactive HTML map from the design (--diff: overlay drift; --out: file)
+npx @richterrsa/asbuilt map --out map.html   # an interactive map of the design and the code (--diff: colour it by the diff)
 npx @richterrsa/asbuilt facts           # what the extractors found
 ```
 
@@ -72,6 +72,19 @@ In the design, not the code (2)
   endpoint:web/post-api-notes-id-share
   collection:db/audit_events
 ```
+
+When a service has code asbuilt couldn't follow (calls whose URL it can't read, imports it can't resolve, files in a
+language no extractor reads), `diff` and `check` add a "What asbuilt couldn't see" section. It is a warning: it never
+fails a check, but it says where the diff may be missing something.
+
+## The map
+
+`asbuilt map --out map.html` writes one page, with nothing loaded from elsewhere, that draws the system: the services,
+datastores, externals and connections; inside each service; each datastore's tables, from its Prisma schema or SQL
+files; and the processes, the steps each endpoint takes from its guard to the tables it writes and the systems it
+calls. With `--diff`, every box and arrow is coloured by whether it is in both, planned or drift. Processes are traced
+through TypeScript and JavaScript symbols, and through Python and AL call graphs. See
+[the spec](spec/scan.md#the-map).
 
 ## Several repos
 
@@ -111,7 +124,7 @@ as a likely rename, and `asbuilt rename --base <ref>` writes the new route into 
 ```yaml
 - uses: actions/checkout@v4
   with: { fetch-depth: 0 }          # the base commit has to be there
-- run: npx @richterrsa/asbuilt@0.4.0 check --base origin/${{ github.base_ref }} --markdown >> "$GITHUB_STEP_SUMMARY"
+- run: npx @richterrsa/asbuilt@0.5.0 check --base origin/${{ github.base_ref }} --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 ## As a library
@@ -153,6 +166,7 @@ extractors:
    connections between services and components); extractor programs over the protocol. *(done)* Azure Functions
    *(done)*. Express *(done)*. MongoDB and Mongoose *(done)*.
 4. Likely renames *(done)*, and `init`: draft a design from the code *(done)*, of one repo or several *(done)*.
+   `map`: the design and the code as one interactive page *(done)*, and blind spots reported *(done)*.
 5. More languages: ast-grep rules, so most frameworks need no program. The parser is in (`@ast-grep/napi` with its
    Python grammar, in `src/extract/py/`), and Azure Functions in Python is the first extractor to use it *(done)*. Next:
    Django and FastAPI, then rules a repository can bring.

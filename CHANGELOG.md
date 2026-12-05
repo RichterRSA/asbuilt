@@ -1,0 +1,46 @@
+# Changelog
+
+The design format, the facts protocol and the library are 0.x drafts: a minor version may change any of them.
+
+## 0.5.0
+
+- Blind spots: a new `unread` fact for calls and imports an extractor saw but couldn't read, `blind` diagnostics on
+  each service in the scan, and a "What asbuilt couldn't see" section in `diff`, `check` and `check --base`. It is a
+  warning and never fails a check.
+- The map reads SQL schemas as well as Prisma, has a system view, and shows a service's blind spots in its inspector
+  and in the processes.
+- The map is in the spec ([scan.md](spec/scan.md#the-map)) and the README.
+
+## 0.4.0
+
+- `asbuilt map`: an interactive HTML map of the design and the code, in one page that loads nothing from elsewhere,
+  with an entity-relationship view of each datastore and the processes each endpoint runs, traced through the code.
+- Designs of several repos: `init <repo> <repo>…`, and `--repo <id>=<dir>` to say where the others are.
+- `asbuilt init`: draft a design from the code, and `--add` to add its drift to a design that exists.
+- Built-in extractors for Python (imports, packages, environment, outbound HTTP and the Azure SDK's tables, blobs and
+  queues), Express (routes at their full paths, through routers mounted across files) and MongoDB (the driver's
+  collections and Mongoose models).
+- Scans about three times faster.
+
+## 0.3.0
+
+- Extractor programs: any executable that speaks the facts protocol, declared under `extractors` in the design.
+- Likely renames, and `asbuilt rename --base <ref>` to write them into the design.
+- Built-in extractors for Azure Functions (Node.js, and Python on ast-grep) and AL (Business Central extensions).
+- In the design: auth, queues, sources, one-off schedules, actions, datastores inside an external, and app settings.
+- `facts.schema.json`, the JSON Schema for a line of program output.
+
+## 0.2.1
+
+- Importing the package no longer runs the command.
+- `--base` works on a folder inside a repository.
+
+## 0.2.0
+
+- `check --base <ref>`: fail only on what a change moves, with `--markdown` for a CI summary.
+
+## 0.1.0
+
+- The design format, its JSON Schemas and validator; the scanner, the diff and the `asbuilt` command; built-in
+  extractors for Next.js, Prisma, Fastify and Kysely, imports, packages, outbound HTTP and environment variables;
+  `checkRepo` and `compareDiffs` for embedding.

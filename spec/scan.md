@@ -160,6 +160,8 @@ asbuilt rename [repo] --base <ref>        writes the likely renames since <ref> 
 asbuilt init  [repo...] [--design <dir>] [--add]
                                           drafts a design (see init.md), of one repo or several;
                                           --add adds the drift to one
+asbuilt map   [repo] [--design <dir>] [--diff] [--design-only] [--depth <n>] [--out <file>]
+                                          an interactive HTML map of the design and the code (see below)
 ```
 
 `scan`, `diff`, `check`, `rename` and `init --add` read the design's other repos (see [Several repos](#several-repos)),
@@ -167,6 +169,26 @@ each from its `path` unless `--repo <id>=<dir>` (from the current folder, and re
 for a repo the design doesn't scan exits 2. With `--base`, the other repos are read as they are, for the base as for
 the head. `map --diff` shows the diff across the repos too, and `map` traces the flows of every repo it reads: JavaScript and
 TypeScript through their symbols, Python and AL through a call graph of the calls whose target the code makes plain.
+
+## The map
+
+`asbuilt map` writes one HTML page that draws the system. Its data and its viewer are inside it: it makes no network
+requests and loads nothing from elsewhere, so it opens from disk, attached to a build or published as it is. It goes to
+standard output, or to the file `--out` names (its folders are made). The design must load; when it doesn't, the
+command exits 2.
+
+- **Overview**: the design's services, datastores and externals and the connections between them, inside a box per
+  repo when the design has several.
+- **A service**: its components, endpoints and the collections it uses.
+- **A datastore**: its tables as an entity-relationship diagram, with fields, primary and foreign keys, read from the
+  repository's Prisma schemas and SQL files (`.down.sql` files left out, the rest in order of
+  their paths, so numbered migrations apply in turn); without them, its collections and the components that use them.
+- **Processes**: the flow of each endpoint, traced as below.
+
+By default the code is read as for `scan`, and the processes are traced. With `--diff`, each item and connection is also
+coloured by its state in the diff, and the design's problems are listed. With `--design-only`, the code isn't read: the
+map is the design alone, with no processes. Where a service has `blind` diagnostics, the map shows them on it. The same
+design and files give the same page; nodes moved by hand in the browser go back when the page is reloaded.
 
 ## Processes and folding
 
