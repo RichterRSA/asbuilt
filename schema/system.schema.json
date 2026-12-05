@@ -388,6 +388,47 @@
               "other"
             ]
           },
+          "contract": {
+            "type": "object",
+            "properties": {
+              "version": {
+                "type": "string",
+                "pattern": "^\\S(?:.*\\S)?$"
+              },
+              "operations": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|ANY) \\/\\S*$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "properties": {
+                    "request": {
+                      "$ref": "#/$defs/__schema0"
+                    },
+                    "response": {
+                      "$ref": "#/$defs/__schema0"
+                    }
+                  },
+                  "additionalProperties": false,
+                  "patternProperties": {
+                    "^x-": {}
+                  }
+                }
+              },
+              "about": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "operations"
+            ],
+            "additionalProperties": false,
+            "patternProperties": {
+              "^x-": {}
+            }
+          },
           "about": {
             "type": "string"
           }
@@ -448,6 +489,37 @@
   "additionalProperties": false,
   "patternProperties": {
     "^x-": {}
+  },
+  "$defs": {
+    "__schema0": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^\\S(?:.*\\S)?$"
+      },
+      "additionalProperties": {
+        "anyOf": [
+          {
+            "type": "string",
+            "pattern": "^(string|number|integer|boolean|object|array|any)(\\[\\])?$"
+          },
+          {
+            "$ref": "#/$defs/__schema0"
+          },
+          {
+            "type": "array",
+            "prefixItems": [
+              {
+                "$ref": "#/$defs/__schema0"
+              }
+            ],
+            "items": false,
+            "minItems": 1,
+            "maxItems": 1
+          }
+        ]
+      }
+    }
   },
   "$id": "https://raw.githubusercontent.com/RichterRSA/asbuilt/main/schema/system.schema.json",
   "title": "asbuilt system.yaml"

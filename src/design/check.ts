@@ -117,6 +117,7 @@ function checkConnections(
         problems.push({ file, path: ["connections", index, end], message: `Nothing is called ${ref}.` });
       }
     }
+    if (connection.contract !== undefined) checkContract(connection, file, index, problems);
     const pair = `${connection.from} ${connection.to}`;
     if (seen.has(pair)) {
       problems.push({ file, path: ["connections", index], message: "This pair is already connected." });
@@ -140,4 +141,32 @@ function resolver(design: Design): (ref: string) => boolean {
     for (const endpoint of file.endpoints ?? []) known.add(`endpoint:${service}/${endpointId(endpoint)}`);
   }
   return (ref) => known.has(ref);
+}
+
+/** A contract is for an HTTP connection in system.yaml, to a service or an external, and names each route once. */
+function checkContract(connection: Connection, file: string, index: number, problems: Problem[]): void {
+  const at = (...path: (string | number)[]) => ["connections", index, "contract", ...path];
+  if (file !== "system.yaml") {
+    problems.push({ file, path: at(), message: "A contract is written on a connection in system.yaml." });
+    return;
+  }
+  if (connection.via !== "http") {
+    problems.push({ file, path: at(), message: "A contract needs via: http on its connection." });
+  }
+  if (!connection.to.startsWith("service:") && !connection.to.startsWith("external:")) {
+    problems.push({ file, path: at(), message: "A contract is for a connection to a service or an external." });
+  }
+  const seen = new Map<string, string>();
+  for (const route of Object.keys(connection.contract?.operations ?? {})) {
+    const key = routeKey(route);
+    const other = seen.get(key);
+    if (other !== undefined) {
+      problems.push({
+        file,
+        path: at("operations", route),
+        message: `Same route as ${other}: parameters' names don't tell routes apart.`,
+      });
+    }
+    seen.set(key, route);
+  }
 }

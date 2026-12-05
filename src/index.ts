@@ -1,4 +1,5 @@
 export { changeReport, main as cli, report } from "./cli.ts";
+export { compareShapes, fieldsShape, flatten, type Mismatch, type Shape, type Slot } from "./contract/shape.ts";
 export { checkDesign, type Design, type Problem } from "./design/check.ts";
 export { endpointId, slug } from "./design/ids.ts";
 export { jsonSchemas } from "./design/json-schema.ts";
@@ -7,11 +8,15 @@ export { type Accepted, acceptRenames } from "./design/rename.ts";
 export { isPattern, routeKey, routeMatches, specificity } from "./design/routes.ts";
 export {
   AUTH,
+  type Contract,
   DATASTORE_KINDS,
   type Endpoint,
   type ExtractorProgram,
+  FIELD_TYPES,
+  type Fields,
   FORMAT_VERSION,
   Id,
+  type Operation,
   REF_KINDS,
   type RefKind,
   SERVICE_KINDS,

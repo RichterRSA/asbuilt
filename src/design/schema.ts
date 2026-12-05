@@ -115,9 +115,63 @@ const Datastore = item({
   about: About,
 });
 
+const METHOD_NAMES = "(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|ANY)";
+
 export const VIA = ["http", "sdk", "driver", "queue", "import", "other"] as const;
 
-const Connection = item({ from: Ref, to: Ref, via: z.enum(VIA).optional(), about: About });
+/** The types a contract's field may have (see spec/design.md#contracts). */
+export const FIELD_TYPES = ["string", "number", "integer", "boolean", "object", "array", "any"] as const;
+export type FieldType = (typeof FIELD_TYPES)[number];
+
+const TypeText = z
+  .string()
+  .regex(
+    new RegExp(`^(${FIELD_TYPES.join("|")})(\\[\\])?$`),
+    `A field's type is one of ${FIELD_TYPES.join(", ")}, or a list of one: string[].`,
+  );
+
+/**
+ * The fields of a body: field name to a type, a map of the fields of an object, or a list of one such map. A name
+ * ending in `?` is an optional field.
+ */
+export type Fields = { [name: string]: string | Fields | [Fields] };
+const FieldName = z
+  .string()
+  .regex(/^\S(?:.*\S)?$/, "A field name, without spaces at either end.")
+  .refine((name) => name !== "?", "A field name before its ?.");
+const Fields: z.ZodType<Fields> = z.record(
+  FieldName,
+  z.union([TypeText, z.lazy(() => Fields), z.lazy(() => z.tuple([Fields]))]),
+);
+
+/** A route without wildcards: a contract is for the routes the caller uses. */
+const OperationRoute = z
+  .string()
+  .regex(new RegExp(`^${METHOD_NAMES} /\\S*$`), "An operation is a route: POST /orders/{id}/refund.")
+  .refine((route) => !route.includes("*"), "A contract's route has no wildcard.");
+
+const Operation = item({ request: Fields.optional(), response: Fields.optional() }).superRefine((value, ctx) => {
+  if (value.request === undefined && value.response === undefined) {
+    ctx.addIssue({ code: "custom", message: "An operation has a request, a response, or both." });
+  }
+});
+
+const Contract = item({
+  version: z
+    .string()
+    .regex(/^\S(?:.*\S)?$/, "A version: text on one line, without spaces at either end.")
+    .optional(),
+  operations: z.record(OperationRoute, Operation),
+  about: About,
+});
+
+const Connection = item({
+  from: Ref,
+  to: Ref,
+  via: z.enum(VIA).optional(),
+  contract: Contract.optional(),
+  about: About,
+});
 
 /** An extractor program the repository brings: the command to run, without a shell, and its options. */
 const ExtractorProgram = item({
@@ -140,10 +194,9 @@ export const SystemFile = item({
 });
 export type SystemFile = z.infer<typeof SystemFile>;
 
-const METHOD = "(GET|POST|PUT|PATCH|DELETE|HEAD|OPTIONS|ANY)";
 const Route = z
   .string()
-  .regex(new RegExp(`^${METHOD} /\\S*$`), "A route is a method (or ANY) and a path: POST /orders/{id}/refund.")
+  .regex(new RegExp(`^${METHOD_NAMES} /\\S*$`), "A route is a method (or ANY) and a path: POST /orders/{id}/refund.")
   .refine(
     (route) => route.split("/").every((segment) => !segment.includes("*") || segment === "*" || segment === "**"),
     "A wildcard is a whole path segment: * for one segment, ** for any number.",
@@ -208,6 +261,8 @@ export const ServiceFile = item({
 });
 export type ServiceFile = z.infer<typeof ServiceFile>;
 export type Connection = z.infer<typeof Connection>;
+export type Contract = z.infer<typeof Contract>;
+export type Operation = z.infer<typeof Operation>;
 export type Endpoint = z.infer<typeof Endpoint>;
 export type Detect = z.infer<typeof Detect>;
 export type ExtractorProgram = z.infer<typeof ExtractorProgram>;

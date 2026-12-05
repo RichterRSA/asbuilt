@@ -315,7 +315,7 @@ An operation's route is declared once per connection.
 **Shapes.** A shape is a map of field name to what the field holds. A field's name is its real name in the body, as
 the code spells it (`containerNo`, `@odata.etag`); it is the key, so it is also what the code is matched by. A name
 that ends in `?` marks an optional field and the `?` isn't part of the name, so a field whose real name ends in `?`
-can't be written.
+can't be written. YAML needs a name like `@odata.etag` quoted, with its mark inside the quotes: `"@odata.etag?": string`.
 
 | Written | Means |
 | --- | --- |
