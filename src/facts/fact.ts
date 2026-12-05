@@ -18,7 +18,7 @@ const Store = z.union([z.object({ package: z.string() }), z.object({ env: z.stri
 
 const Url = z.union([z.object({ literal: z.string() }), z.object({ env: z.string(), path: z.string().optional() })]);
 
-/** A JSON Schema, as an extractor reads it from validation code. */
+/** The shape of a JSON body, as a JSON Schema in the subset of spec/facts.md#shapes. */
 const JsonSchema = z.record(z.string(), z.unknown());
 
 const bodies = {
@@ -27,6 +27,7 @@ const bodies = {
     path: z.string(),
     handler: z.string().optional(),
     auth: z.enum(AUTH).optional(),
+    version: z.string().optional(),
     request: JsonSchema.optional(),
     response: JsonSchema.optional(),
   },
@@ -45,7 +46,7 @@ const bodies = {
   action: { name: z.string(), file: z.string() },
   publish: { topic: z.string(), store: Store.optional() },
   package: { package: z.string() },
-  http: { method: z.string().optional(), url: Url },
+  http: { method: z.string().optional(), url: Url, sent: JsonSchema.optional(), read: JsonSchema.optional() },
   env: { name: z.string() },
   data: {
     store: Store,
@@ -62,7 +63,7 @@ const bodies = {
   },
   import: { to: z.string() },
   unread: {
-    kind: z.enum(["route", "schedule", "subscribe", "action", "publish", "http", "data", "import"]),
+    kind: z.enum(["route", "schedule", "subscribe", "action", "publish", "http", "data", "import", "shape"]),
     detail: z.string(),
     reason: z.string().optional(),
     fn: z.string().optional(),

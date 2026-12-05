@@ -4,6 +4,7 @@ import { apiRoutes } from "./al/api.ts";
 import { type App, findApps, ownPackage, packageFacts } from "./al/app.ts";
 import { type Access, type Ref, readCode } from "./al/code.ts";
 import { eventSubscribers } from "./al/events.ts";
+import { entityShape, type PageField, pageFields, tableFields } from "./al/fields.ts";
 import { type AlObject, readObjects } from "./al/objects.ts";
 import { alParser, field, identifierOf, lineOf, walk } from "./al/parse.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor, Store } from "./extractor.ts";
@@ -14,12 +15,23 @@ export const BASE_TABLES: Store = { package: "pkg:generic/microsoft/base-applica
 /** An object the app defines; `line` is where it starts, `run` where a codeunit's `OnRun` trigger does. */
 type Defined = { kind: string; name: string; file: string; temporary: boolean; line: number; run?: number };
 
-type Read = { defined: Defined[]; facts: Fact[]; accesses: Access[]; refs: Ref[] };
+/** An API page and the routes of it that carry its entity. */
+type Api = { fields: PageField[]; table: string; routes: Fact[] };
+
+type Read = {
+  defined: Defined[];
+  facts: Fact[];
+  accesses: Access[];
+  refs: Ref[];
+  apis: Api[];
+  /** The fields of each table the app defines or extends, by the table's name in lower case. */
+  tables: Map<string, Map<string, string | undefined>>;
+};
 
 /** An app's files, read: what each object says, before names are matched across files. */
 async function readApp(input: ExtractInput, app: App, warnings: string[]): Promise<Read> {
   const parse = await alParser();
-  const read: Read = { defined: [], facts: [], accesses: [], refs: [] };
+  const read: Read = { defined: [], facts: [], accesses: [], refs: [], apis: [], tables: new Map() };
   for (const file of app.files) {
     const parsed = parse(await input.read(file));
     try {
@@ -50,15 +62,48 @@ function readObject(file: string, object: AlObject, read: Read, warnings: string
     line: object.line,
     ...(object.kind === "codeunit" && run !== undefined ? { run: lineOf(run) } : {}),
   });
-  read.facts.push(
-    ...apiRoutes(file, object, warnings),
-    ...eventSubscribers(file, object, warnings),
-    ...pageActions(file, object),
-  );
+  const api = apiRoutes(file, object, warnings);
+  if (api.length > 0) {
+    const table = (object.props.get("sourcetable")?.text ?? "").replace(/^"|"$/g, "").toLowerCase();
+    const routes = api.filter((fact) => fact.fact === "route" && fact.handler === object.name);
+    read.apis.push({ fields: pageFields(object), table, routes });
+  }
+  if (object.kind === "table" || object.kind === "tableextension") {
+    const name = (object.base ?? object.name).toLowerCase();
+    read.tables.set(name, new Map([...(read.tables.get(name) ?? []), ...tableFields(object)]));
+  }
+  read.facts.push(...api, ...eventSubscribers(file, object, warnings), ...pageActions(file, object));
   const code = readCode({ file, object, warnings });
   read.facts.push(...code.facts);
   read.accesses.push(...code.accesses);
   read.refs.push(...code.refs);
+}
+
+/**
+ * The shapes of an API page's routes: the body of one entity, typed from the page's source table, and the list of them
+ * OData wraps a collection in. A route that is a collection read answers with the list, the others with the entity;
+ * a body sent to create or change one is the entity's fields, none required.
+ */
+function shapeApis(read: Read): void {
+  for (const { fields, table: name, routes } of read.apis) {
+    if (fields.length === 0) continue;
+    const table = read.tables.get(name);
+    const entity = entityShape(fields, table, { required: true });
+    const list = {
+      type: "object",
+      properties: { "@odata.context": { type: "string" }, value: { type: "array", items: entity } },
+      required: ["value"],
+    };
+    for (const fact of routes) {
+      if (fact.fact !== "route") continue;
+      const collection = !fact.path.endsWith("({id})");
+      if (fact.method === "GET") fact.response = collection ? list : entity;
+      if (fact.method === "POST" || fact.method === "PATCH") {
+        fact.request = entityShape(fields, table, { required: false });
+        fact.response = entity;
+      }
+    }
+  }
 }
 
 /**
@@ -123,6 +168,7 @@ async function extract(input: ExtractInput): Promise<Extracted> {
   const warnings: string[] = [];
   for (const app of findApps(input.files)) {
     const read = await readApp(input, app, warnings);
+    shapeApis(read);
     const manifest = input.files.includes(`${app.dir}app.json`) ? await input.read(`${app.dir}app.json`) : "";
     const purl = ownPackage(manifest);
     const own: Store | undefined = purl === undefined ? undefined : { package: purl };

@@ -36,6 +36,7 @@ export function apiRoutes(file: string, object: AlObject, warnings: string[]): F
     method,
     path,
     handler,
+    version,
     at: { file, line },
   });
   const facts = [route("GET", collection), route("GET", item)];

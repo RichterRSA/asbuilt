@@ -83,11 +83,11 @@ describe("al: detection", () => {
 describe("al: API pages", () => {
   it("builds the standard OData paths, with the page's name as handler", async () => {
     expect(await lines(API(""), ["route"])).toEqual([
-      'route {"method":"GET","path":"/api/ember/kilns/v1.0/companies({companyId})/firings","handler":"Firing API"} src/a.al:7',
-      'route {"method":"GET","path":"/api/ember/kilns/v1.0/companies({companyId})/firings({id})","handler":"Firing API"} src/a.al:7',
-      'route {"method":"POST","path":"/api/ember/kilns/v1.0/companies({companyId})/firings","handler":"Firing API"} src/a.al:7',
-      'route {"method":"PATCH","path":"/api/ember/kilns/v1.0/companies({companyId})/firings({id})","handler":"Firing API"} src/a.al:7',
-      'route {"method":"DELETE","path":"/api/ember/kilns/v1.0/companies({companyId})/firings({id})","handler":"Firing API"} src/a.al:7',
+      'route {"method":"GET","path":"/api/ember/kilns/v1.0/companies({companyId})/firings","handler":"Firing API","version":"v1.0"} src/a.al:7',
+      'route {"method":"GET","path":"/api/ember/kilns/v1.0/companies({companyId})/firings({id})","handler":"Firing API","version":"v1.0"} src/a.al:7',
+      'route {"method":"POST","path":"/api/ember/kilns/v1.0/companies({companyId})/firings","handler":"Firing API","version":"v1.0"} src/a.al:7',
+      'route {"method":"PATCH","path":"/api/ember/kilns/v1.0/companies({companyId})/firings({id})","handler":"Firing API","version":"v1.0"} src/a.al:7',
+      'route {"method":"DELETE","path":"/api/ember/kilns/v1.0/companies({companyId})/firings({id})","handler":"Firing API","version":"v1.0"} src/a.al:7',
     ]);
   });
 
@@ -116,8 +116,8 @@ describe("al: API pages", () => {
 `;
     const found = await lines(API("", body), ["route"]);
     expect(found.slice(5)).toEqual([
-      'route {"method":"POST","path":"/api/ember/kilns/v1.0/companies({companyId})/firings({id})/Microsoft.NAV.Fire","handler":"Firing API.Fire"} src/a.al:10',
-      'route {"method":"POST","path":"/api/ember/kilns/v1.0/companies({companyId})/firings({id})/Microsoft.NAV.Fire Twice","handler":"Firing API.Fire Twice"} src/a.al:21',
+      'route {"method":"POST","path":"/api/ember/kilns/v1.0/companies({companyId})/firings({id})/Microsoft.NAV.Fire","handler":"Firing API.Fire","version":"v1.0"} src/a.al:10',
+      'route {"method":"POST","path":"/api/ember/kilns/v1.0/companies({companyId})/firings({id})/Microsoft.NAV.Fire Twice","handler":"Firing API.Fire Twice","version":"v1.0"} src/a.al:21',
     ]);
   });
 

@@ -358,7 +358,16 @@ matched without regard to case. It reports:
   on an entity are routes unless the page sets `InsertAllowed`, `ModifyAllowed` or `DeleteAllowed` to `false`, or
   `Editable` to `false`. A procedure with `[ServiceEnabled]` is a bound action: `POST
   …/{entitySet}({id})/Microsoft.NAV.{procedure}`. The `handler` is the page's name, and `Page.Procedure` for an action.
-  `auth` is left out: the code doesn't say. The `at` of the page's routes is its `EntitySetName`;
+  `auth` is left out: the code doesn't say. The `at` of the page's routes is its `EntitySetName`. Each route has
+  `version`, the `APIVersion`. A page with fields in its layout also gives each of its routes (not the actions) a shape:
+  `response` is the entity, or for the collection `{ "@odata.context", "value": [entity] }`, and `POST` and `PATCH`
+  have a `request` of the entity's fields, none required. The entity has one property for each `field(name; Rec.Field)`
+  of the layout, named as the page names it, with `@odata.etag`; its type is the JSON type of the source table's field
+  (`Integer` and `BigInteger` are `integer`, `Decimal` is `number`, `Boolean` is `boolean`, `Code`, `Text`, `Date`,
+  `DateTime`, `Time`, `Duration`, `Guid`, `Option` and `Enum` are `string`) read from the `table` named by `SourceTable`
+  and the `tableextension`s of it in the app, and of the system fields (`Rec.SystemId`). A field whose source isn't
+  a field of a table the app has (a table of the base application, a variable, an expression) is there, with no type,
+  and a `part` is an `array`. Page extensions that add fields to an API page aren't read;
 - a `subscribe`, with `source: "event"`, for each `[EventSubscriber(ObjectType::T, T::"Publisher", 'Event', 'Element',
   …)]` whose publisher is an object named in the code and whose event and element are literals. The `topic` is
   `T::Publisher#Event`, with `#Element` added when the element is not empty (`Codeunit::Sales-Post#OnAfterPostSalesDoc`,

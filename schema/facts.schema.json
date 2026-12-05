@@ -57,6 +57,9 @@
                 "other"
               ]
             },
+            "version": {
+              "type": "string"
+            },
             "request": {
               "type": "object",
               "propertyNames": {
@@ -456,6 +459,20 @@
                   "additionalProperties": false
                 }
               ]
+            },
+            "sent": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
+            },
+            "read": {
+              "type": "object",
+              "propertyNames": {
+                "type": "string"
+              },
+              "additionalProperties": {}
             }
           },
           "required": [
@@ -709,7 +726,8 @@
                 "publish",
                 "http",
                 "data",
-                "import"
+                "import",
+                "shape"
               ]
             },
             "detail": {
