@@ -148,7 +148,7 @@ export function readCode(site: Site): Code {
     const call = callOf(node);
     if (call === undefined) continue;
     const http = httpFact(site, call);
-    if (http !== undefined) code.facts.push(http);
+    if (http !== undefined) code.facts.push(http, ...unreadJson(http, node));
     const task = taskFact(site, call);
     if (task !== undefined) code.facts.push(task);
     const op = OPS[call.member];
@@ -160,6 +160,26 @@ export function readCode(site: Site): Code {
     }
   }
   return code;
+}
+
+/**
+ * An HTTP call in a procedure that handles JSON (`JsonObject`, `JsonArray`, `JsonToken`) has a body or an answer
+ * whose fields AL builds and reads with calls (`Add`, `Get`), which isn't read: say so.
+ */
+function unreadJson(http: Fact, node: Node): Fact[] {
+  if (http.fact !== "http") return [];
+  const scope = enclosingCode(node);
+  if (scope === undefined || !/\bJson(?:Object|Array|Token)\b/i.test(scope.text)) return [];
+  const url = "literal" in http.url ? http.url.literal : (http.url.path ?? http.url.env);
+  return [
+    {
+      fact: "unread",
+      kind: "shape",
+      detail: `body or answer of ${http.method ?? "GET"} ${url}`,
+      reason: "JSON built and read with JsonObject calls",
+      at: http.at,
+    },
+  ];
 }
 
 type FieldBuckets = { read: Set<string>; write: Set<string>; filter: Set<string> };

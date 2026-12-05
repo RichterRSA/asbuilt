@@ -108,3 +108,39 @@ describe("al: the shape of an API page", () => {
     expect(properties.properties.temperature).toEqual({});
   });
 });
+
+describe("al: a call that sends or reads JSON", () => {
+  it("is reported as unread, since the fields AL builds with JsonObject calls aren't read", async () => {
+    const code = `codeunit 70200 "Sender"
+{
+    procedure Send()
+    var
+        Client: HttpClient;
+        Content: HttpContent;
+        Response: HttpResponseMessage;
+        Body: JsonObject;
+    begin
+        Body.Add('containerNo', 'X');
+        Client.Post('https://f.example.com/api/Classify', Content, Response);
+    end;
+
+    procedure Ping()
+    var
+        Client: HttpClient;
+        Response: HttpResponseMessage;
+    begin
+        Client.Get('https://f.example.com/api/ping', Response);
+    end;
+}
+`;
+    const input = {
+      root: "/repo",
+      files: ["app.json", "src/s.al"],
+      read: async (file: string) => (file === "app.json" ? APP_JSON : code),
+    };
+    const { facts } = await al.extract(input);
+    expect(facts.filter((fact) => fact.fact === "unread")).toMatchObject([
+      { kind: "shape", detail: "body or answer of POST https://f.example.com/api/Classify", at: { line: 11 } },
+    ]);
+  });
+});

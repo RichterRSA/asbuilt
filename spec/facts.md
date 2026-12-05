@@ -153,7 +153,7 @@ Which built-in extractors read shapes, and from what:
 
 | Extractor | Receiving (`route`) | Calling (`http`) |
 | --- | --- | --- |
-| `al` | An API page's fields, typed by its source table's fields | Not read: a body built with `JsonObject` is an `unread` shape |
+| `al` | An API page's fields, typed by its source table's fields | Not read: a call in a procedure that uses `JsonObject` is an `unread` shape |
 | `fastify`, `express`, `nextjs`, `azure-functions` (Node.js) | `request`: a Zod schema or TypeScript type the handler parses the body with; `response`: the object literal, Zod-typed value or TypeScript type it answers with | |
 | `outbound` (JavaScript, TypeScript) | | `sent`: an object literal, or a typed or Zod-checked value, as the body; `read`: a Zod schema or TypeScript type the answer is parsed with, or the properties the code reads from the parsed answer |
 | `python-azure-functions` | `request`: the properties the handler reads from `req.get_json()`; `response`: a dict literal passed to `json.dumps` or `HttpResponse` | |
@@ -428,7 +428,9 @@ matched without regard to case. It reports:
   is followed through a local variable assigned once with `:=` in the same procedure, and through a call of a
   parameterless procedure of the same object that has one `exit(value)`. Text after the setting that the code doesn't state
   (`Setup."Base Url" + Route`, a parameter) leaves the `path` out; the setting is still what the call reaches. No `env` fact is reported for the field: the
-  `http` fact names the setting, and a design's `detect: [{ env: "Tracker Setup.Carrier Api Url" }]` matches it;
+  `http` fact names the setting, and a design's `detect: [{ env: "Tracker Setup.Carrier Api Url" }]` matches it. An `http` in a
+  procedure that uses `JsonObject`, `JsonArray` or `JsonToken` is followed by an `unread` fact of `kind: "shape"`, since the
+  body AL builds with `Add` and the answer it reads with `Get` are not read: AL has no `sent` or `read`;
 - a `data` fact for each table a `Record` variable's call reads (`Get`, `Find`, `FindFirst`, `FindLast`, `FindSet`, `Count`,
   `IsEmpty`, `CalcFields`, `CalcSums`), writes (`Insert`, `Modify`, `ModifyAll`, `Rename`) or deletes (`Delete`,
   `DeleteAll`), once for each table and `op` in an object. The variable is a parameter, a `var`, or a global of the
