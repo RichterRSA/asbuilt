@@ -2,6 +2,22 @@
 
 The design format, the facts protocol and the library are 0.x drafts: a minor version may change any of them.
 
+## 0.6.0
+
+- Contracts: a connection `via: http` can carry a `contract` in `system.yaml`, the fields of the body sent and of the
+  body that comes back for each route ([design.md](spec/design.md#contracts)).
+- Shapes are read from the code: Zod and TypeScript types on route handlers (Fastify, Express, Next.js, Azure
+  Functions in Node.js and Python), outbound calls (`fetch`, `requests`, `httpx`) and Business Central API pages and
+  their tables. Where a stack can't show a shape it is reported as a blind spot (an `unread` fact of `kind: "shape"`),
+  never guessed.
+- `diff` and `check` report a mismatch between the design, the caller and the receiver: a field needed and not sent, a
+  field sent and not read, a type that differs, a version that differs, each with the file and line of every side. Each
+  designed operation is an item `contract:<from> <to> <route>`.
+- Library, additive only: `DiffProblem.contract`, `Scan.calls`, the endpoints' `request`, `response` and `version`, the
+  `route.version`, `http.sent` and `http.read` facts, the `shape` kind of `unread`, and `compareShapes`, `fieldsShape`
+  and `flatten`. Nothing that 0.5 exported changed.
+- Not in 0.6: `init` doesn't draft contracts, and the map doesn't show them yet.
+
 ## 0.5.0
 
 - Blind spots: a new `unread` fact for calls and imports an extractor saw but couldn't read, `blind` diagnostics on

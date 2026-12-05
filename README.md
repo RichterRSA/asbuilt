@@ -77,6 +77,31 @@ When a service has code asbuilt couldn't follow (calls whose URL it can't read, 
 language no extractor reads), `diff` and `check` add a "What asbuilt couldn't see" section. It is a warning: it never
 fails a check, but it says where the diff may be missing something.
 
+## Contracts
+
+A connection `via: http` can say what crosses it: for each route, the fields of the body sent and of the body that
+comes back.
+
+```yaml
+connections:
+  - from: service:scan-function
+    to: service:yard-planner
+    via: http
+    contract:
+      version: v1.0
+      operations:
+        "GET /api/harbourline/yard/v1.0/companies({companyId})/containers":
+          response:
+            value:
+              - containerNo: string
+                slot?: string
+```
+
+asbuilt reads each side's shape from the code (Zod and TypeScript on Fastify, Express, Next.js and Azure Functions
+handlers, `fetch`, `requests` and `httpx` calls, Business Central API pages) and `diff` and `check` report a field
+needed and not sent, a field sent and not read, a type or a version that differs, with the file and line of each side.
+Where a shape can't be read it is a blind spot, never a guess. See [spec/design.md](spec/design.md#contracts).
+
 ## The map
 
 `asbuilt map --out map.html` writes one page, with nothing loaded from elsewhere, that draws the system: the services,
@@ -124,7 +149,7 @@ as a likely rename, and `asbuilt rename --base <ref>` writes the new route into 
 ```yaml
 - uses: actions/checkout@v4
   with: { fetch-depth: 0 }          # the base commit has to be there
-- run: npx @richterrsa/asbuilt@0.5.0 check --base origin/${{ github.base_ref }} --markdown >> "$GITHUB_STEP_SUMMARY"
+- run: npx @richterrsa/asbuilt@0.6.0 check --base origin/${{ github.base_ref }} --markdown >> "$GITHUB_STEP_SUMMARY"
 ```
 
 ## As a library
@@ -170,6 +195,7 @@ extractors:
 5. More languages: ast-grep rules, so most frameworks need no program. The parser is in (`@ast-grep/napi` with its
    Python grammar, in `src/extract/py/`), and Azure Functions in Python is the first extractor to use it *(done)*. Next:
    Django and FastAPI, then rules a repository can bring.
+6. Contracts: the shape of what crosses an HTTP connection, compared on both sides *(done)*.
 
 ## License
 

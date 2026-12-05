@@ -184,9 +184,14 @@ So it fails `check`, and in `check --base` it is new when the base didn't have t
 
 ```
 contract service:scan-function -> service:yard-planner GET /api/harbourline/yard/v1.0/companies({companyId})/containers:
-  response field value[].containerNo is read by scan-function (scan-function:function_app.py:14) but not sent by
-  yard-planner (src/Pages/ContainerApi.Page.al:14).
+  response field value[].containerNumber is needed by the caller but not sent by the design.
 ```
+
+The message holds no line numbers. `check` and `diff` add the evidence after it, for each side that has it:
+`(design system.yaml; caller scan-function:function_app.py:12; receiver src/Pages/ContainerApi.Page.al:8)`. The
+problem's `file` and `line` are those of the first side in the code. When the design has no operation for the route,
+the pair is the caller and the receiver, and the message says "the receiver" for the design.
+
 
 A shape one side doesn't have is not a mismatch: nothing is compared with it. Each operation of a design's contract is
 an item, `contract:<from> <to> <route>` (`from` and `to` as in the connection), with a state:
@@ -195,7 +200,7 @@ an item, `contract:<from> <to> <route>` (`from` and `to` as in the connection), 
 | --- | --- |
 | both | The receiver's endpoint is found, and at least one side's shape was read for it |
 | planned | The receiver's service was read for routes and the route isn't there |
-| unchecked | A route was found but no extractor could read its shape, or the receiver's service wasn't read for routes |
+| unchecked | A route was found but no extractor could read its shape, the receiver's service wasn't read for routes, or the repo of either side isn't checked out |
 
 A contract in the code with no design for it isn't drift: the code's two sides are compared, and nothing is added to the
 design. Where a stack can't show a shape, the blind spot is reported as for any other call (see
