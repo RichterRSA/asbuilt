@@ -1,5 +1,7 @@
 import type { Fact, FactOf } from "../facts/fact.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
+import { bodyReads } from "./js/body-reads.ts";
+import { exprShape, localsOf, staticJsonBody } from "./js/expr-shape.ts";
 import { coveredRoots, repoPackages } from "./js/packages.ts";
 import {
   child,
@@ -8,12 +10,15 @@ import {
   memberName,
   type Node,
   nameOf,
+  nodes,
   type Parsed,
   parse,
   stringOf,
   TEST_FILE,
+  unwrapped,
   walk,
 } from "./js/parse.ts";
+import { type Scope, scopeLoader } from "./js/scope.ts";
 
 /**
  * Outbound HTTP and environment variables in JavaScript and TypeScript.
@@ -42,6 +47,7 @@ async function extract(input: ExtractInput): Promise<Extracted> {
   const packages = await repoPackages(input);
   if (packages.length === 0) return { facts: [], covers: [] };
   const facts: Fact[] = [];
+  const load = scopeLoader(input, packages);
   for (const file of input.files) {
     if (!JS_FILE.test(file) || file.includes("node_modules/") || file.endsWith(".d.ts") || TEST_FILE.test(file))
       continue;
@@ -49,7 +55,8 @@ async function extract(input: ExtractInput): Promise<Extracted> {
     const hasFetch = text.includes("fetch(");
     const hasEnv = /\benv\b|ProcessEnv/.test(text);
     if (!hasFetch && !hasEnv && !/=\s*["'`][a-z]+:\/\//.test(text)) continue;
-    const parsed = parse(file, text);
+    const code = hasFetch ? await load(file, text) : undefined;
+    const parsed = code?.parsed ?? parse(file, text);
     const configLike = /process\.env|ProcessEnv/.test(text);
     facts.push(...baseUrls(parsed));
     walk(parsed.result.program, (node) => {
@@ -62,8 +69,7 @@ async function extract(input: ExtractInput): Promise<Extracted> {
     const consts = hasFetch ? constants(parsed) : new Map<string, Node>();
     walkWithFn(parsed.result.program, undefined, (node, fnCtx) => {
       if (hasFetch) {
-        const call = fetchCall(node, consts, parsed, fnCtx);
-        if (call !== undefined) facts.push(call);
+        facts.push(...fetchCall(node, consts, parsed, fnCtx, code));
       }
       if (hasEnv) facts.push(...envReads(node, configLike, parsed));
     });
@@ -111,7 +117,7 @@ function constants(parsed: Parsed): Map<string, Node> {
   return found;
 }
 
-type FnContext = { name?: string; params: ReadonlySet<string> };
+type FnContext = { name?: string; params: ReadonlySet<string>; body?: Node };
 
 function paramNames(params: unknown): Set<string> {
   const names = new Set<string>();
@@ -143,7 +149,12 @@ function walkWithFn(
     value.type === "ArrowFunctionExpression"
   ) {
     const fnName = nameOf(child(value, "id")) ?? namedHint;
-    nextCtx = { ...(fnName === undefined ? {} : { name: fnName }), params: paramNames(value.params) };
+    const body = child(value, "body");
+    nextCtx = {
+      ...(fnName === undefined ? {} : { name: fnName }),
+      params: paramNames(value.params),
+      ...(body === undefined ? {} : { body }),
+    };
   }
   visit(value, nextCtx);
   const childHint =
@@ -166,34 +177,89 @@ function fetchCall(
   consts: Map<string, Node>,
   parsed: Parsed,
   fnCtx: FnContext | undefined,
-): FactOf<"http"> | FactOf<"unread"> | undefined {
-  if (node.type !== "CallExpression" || !Array.isArray(node.arguments)) return undefined;
+  code: Scope | undefined,
+): Fact[] {
+  if (node.type !== "CallExpression" || !Array.isArray(node.arguments)) return [];
   const callee = child(node, "callee");
-  if (nameOf(callee) !== "fetch" && memberName(callee) !== "fetch") return undefined;
+  if (nameOf(callee) !== "fetch" && memberName(callee) !== "fetch") return [];
   const [first, options] = node.arguments;
-  if (!isNode(first)) return undefined;
+  if (!isNode(first)) return [];
   const at = { file: parsed.file, line: parsed.line(node.start) };
   const url = urlOf(first, consts, 0);
   if (url === undefined) {
     const raw = parsed.text.slice(first.start, Math.min(first.end, first.start + 60)).replace(/\s+/g, " ");
     const argName = first.type === "Identifier" ? nameOf(first) : undefined;
     const isParam = argName !== undefined && (fnCtx?.params.has(argName) ?? false);
-    return {
-      fact: "unread",
-      kind: "http",
-      detail: `fetch(${raw})`,
-      reason: isParam ? "parameter" : "dynamic",
-      ...(isParam && fnCtx?.name !== undefined ? { fn: fnCtx.name } : {}),
-      ...(isParam && argName !== undefined ? { param: argName } : {}),
-      at,
-    };
+    return [
+      {
+        fact: "unread",
+        kind: "http",
+        detail: `fetch(${raw})`,
+        reason: isParam ? "parameter" : "dynamic",
+        ...(isParam && fnCtx?.name !== undefined ? { fn: fnCtx.name } : {}),
+        ...(isParam && argName !== undefined ? { param: argName } : {}),
+        at,
+      },
+    ];
   }
   const method = isNode(options) && options.type === "ObjectExpression" ? methodOf(options) : undefined;
-  return {
-    fact: "http",
-    method: method ?? "GET",
-    url,
-    at,
+  const fact: FactOf<"http"> = { fact: "http", method: method ?? "GET", url, at };
+  if (code === undefined) return [fact];
+  const body = fnCtx?.body ?? nodes([parsed.result.program])[0];
+  if (body === undefined) return [fact];
+  return withShapes(fact, node, isNode(options) ? options : undefined, body, code);
+}
+
+/**
+ * The shapes of a call: the body it sends, when it is `JSON.stringify(x)` of a literal or a typed value, and the
+ * fields it uses of the JSON that comes back. A body or an answer the code uses and this can't read is `unread`.
+ */
+function withShapes(fact: FactOf<"http">, call: Node, options: Node | undefined, scopeBody: Node, code: Scope): Fact[] {
+  const out: Fact[] = [fact];
+  const where = "literal" in fact.url ? fact.url.literal : (fact.url.path ?? fact.url.env);
+  const unread = (which: string, reason: string): Fact => ({
+    fact: "unread",
+    kind: "shape",
+    detail: `${which} of ${fact.method ?? "GET"} ${where}`,
+    reason,
+    at: fact.at,
+  });
+  const written = staticJsonBody(options);
+  if (written !== undefined) {
+    const sent = exprShape(written, code, localsOf(scopeBody));
+    if (sent === undefined) out.push(unread("body sent", "a body that isn't built in place"));
+    else fact.sent = sent;
+  }
+  const reads = bodyReads(scopeBody, answerOf(call, scopeBody), code);
+  if (reads.shape !== undefined) fact.read = reads.shape;
+  if (reads.unread) out.push(unread("answer read", "a type or schema this can't read"));
+  return out;
+}
+
+/**
+ * Whether an expression is the JSON of this call's answer: `await res.json()` for a name `res` the call is assigned
+ * to, `(await fetch(…)).json()`, or `fetch(…).then((r) => r.json())`.
+ */
+function answerOf(call: Node, scopeBody: Node): (node: Node) => boolean {
+  const names = new Set<string>();
+  const direct = new Set<Node>();
+  walk(scopeBody, (node) => {
+    if (node.type === "VariableDeclarator" && unwrapped(child(node, "init")) === call) {
+      const name = nameOf(child(node, "id"));
+      if (name !== undefined) names.add(name);
+    }
+    if (node.type !== "CallExpression") return;
+    const callee = child(node, "callee");
+    const method = callee === undefined ? undefined : memberName(callee);
+    const owner = callee === undefined ? undefined : unwrapped(child(callee, "object"));
+    if (owner === call && (method === "json" || method === "then")) direct.add(node);
+  });
+  return (node) => {
+    if (direct.has(node)) return true;
+    if (node.type !== "CallExpression" || nodes(node.arguments).length > 0) return false;
+    const callee = child(node, "callee");
+    if (callee === undefined || memberName(callee) !== "json") return false;
+    return names.has(nameOf(unwrapped(child(callee, "object"))) ?? "");
   };
 }
 

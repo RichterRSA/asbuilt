@@ -510,7 +510,13 @@ one).
 **`outbound`.** `fetch(url, …)` is an `http` fact when the file states the URL: a string, a template or a `+` starting
 with one, a `const` of the file holding one, or `process.env.X`. A call whose URL can't be read is reported as `unread`
 (`kind: "http"`). A module-level `const` or a parameter default holding an
-absolute URL is an `http` fact with no method: a stated base URL. An `env` fact is a read of `process.env.X`,
+absolute URL is an `http` fact with no method: a stated base URL. A `fetch` with a body of `JSON.stringify(x)` has `sent`
+where `x` is an object or array literal, a name of the function (or file) assigned or declared with one, or a value cast to
+a type or parsed by a Zod schema, as for a handler's answer (see [Shapes](#shapes)); a `x` it can't read is `unread`.
+It has `read` from what the code does with the JSON of the answer, found as `await res.json()` for the name `res` the call
+is assigned to, `(await fetch(…)).json()` and `fetch(…).then((r) => r.json())`: a type it is cast or declared as, a schema
+it is parsed with, else the fields it reads (`data.value`, `const { id } = data`, `item.name` for `item` of a loop over
+`data.value`, `data.items.map((i) => i.id)`). An `env` fact is a read of `process.env.X`,
 `process.env["X"]` or `import.meta.env.X`; in a file that reads `process.env` or names `ProcessEnv`, as a config module
 does, any read of an upper-case name with an underscore (`e.API_URL`), and such a key of an object literal (a schema's
 `API_URL: z.string()`), count too. Test files (`*.test.*`, `*.spec.*`, `__tests__/`, `__mocks__/`) don't count: the

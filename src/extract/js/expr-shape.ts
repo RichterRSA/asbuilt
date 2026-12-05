@@ -1,5 +1,5 @@
 import type { Shape } from "../../contract/shape.ts";
-import { child, type Node, nameOf, nodes, stringOf, walk } from "./parse.ts";
+import { child, type Node, nameOf, nodes, stringOf, unwrapped, walk } from "./parse.ts";
 import { lookup, type Scope } from "./scope.ts";
 import { typeShape } from "./type-shape.ts";
 import { zodShape } from "./zod-shape.ts";
@@ -145,4 +145,16 @@ export function staticJson(node: Node | undefined): unknown {
     object[name] = value;
   }
   return object;
+}
+
+/** The value a fetch call's options send as JSON: the argument of `JSON.stringify` given as `body`. */
+export function staticJsonBody(options: Node | undefined): Node | undefined {
+  if (options?.type !== "ObjectExpression") return undefined;
+  for (const prop of nodes(options.properties)) {
+    if (prop.type !== "Property" || prop.computed === true || nameOf(child(prop, "key")) !== "body") continue;
+    const value = unwrapped(child(prop, "value"));
+    const stringified = unstringified(value);
+    return stringified === value ? undefined : stringified;
+  }
+  return undefined;
 }

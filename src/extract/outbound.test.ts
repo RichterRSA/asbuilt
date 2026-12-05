@@ -79,3 +79,90 @@ describe("outbound", () => {
     expect(await facts(config.join("\n"))).toEqual(["env ERP_URL @2", "env FELIX_TOKEN @3"]);
   });
 });
+
+describe("outbound: shapes", () => {
+  async function http(code: string, more: Record<string, string> = {}) {
+    const result = await outbound.extract(memory({ "package.json": "{}", "src/a.ts": code, ...more }));
+    return result.facts;
+  }
+  const only = (list: Fact[]) => {
+    const found = list.find((fact) => fact.fact === "http" && fact.method !== undefined);
+    if (found?.fact !== "http") throw new Error("no http fact");
+    return found;
+  };
+
+  it("reads the body a call sends and the fields it uses of the answer", async () => {
+    const found = only(
+      await http(`export async function classify(containerNo: string) {
+  const res = await fetch("https://f.example.com/api/ClassifyScan", {
+    method: "POST",
+    body: JSON.stringify({ containerNo, scanId: 7, urgent: true }),
+  });
+  const data = await res.json();
+  return data.kind + data.slot;
+}`),
+    );
+    expect(found.sent).toEqual({
+      type: "object",
+      properties: { containerNo: {}, scanId: { type: "number" }, urgent: { type: "boolean" } },
+      required: ["containerNo", "scanId", "urgent"],
+    });
+    expect(found.read).toEqual({ type: "object", properties: { kind: {}, slot: {} }, required: [] });
+  });
+
+  it("reads a type or a Zod schema the answer is checked against, however it is reached", async () => {
+    const chained = only(
+      await http(`type Container = { containerNo: string; slot?: string };
+type List = { value: Container[] };
+export async function list() {
+  const body = (await fetch("https://bc.example.com/api/x/containers").then((r) => r.json())) as List;
+  return body;
+}`),
+    );
+    expect(chained.read).toEqual({
+      type: "object",
+      properties: {
+        value: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: { containerNo: { type: "string" }, slot: { type: "string" } },
+            required: ["containerNo"],
+          },
+        },
+      },
+      required: ["value"],
+    });
+    const zod = only(
+      await http(
+        `import { Out } from "./schema";
+export async function go() { return Out.parse(await (await fetch("https://api.example.com/x")).json()); }`,
+        {
+          "src/schema.ts":
+            'import { z } from "zod";\nexport const Out = z.object({ id: z.string(), n: z.number().int() });',
+        },
+      ),
+    );
+    expect(zod.read?.properties).toEqual({ id: { type: "string" }, n: { type: "integer" } });
+  });
+
+  it("walks the items the code loops over, and reports a body or type it can't read as unread", async () => {
+    const found = await http(`export async function go(payload) {
+  const res = await fetch("https://api.example.com/y", { method: "PUT", body: JSON.stringify(payload) });
+  const data = await res.json();
+  for (const item of data.value) console.log(item.id, item.name);
+  return data.next;
+}`);
+    expect(only(found).read).toEqual({
+      type: "object",
+      properties: {
+        value: { type: "array", items: { type: "object", properties: { id: {}, name: {} }, required: [] } },
+        next: {},
+      },
+      required: [],
+    });
+    expect(found.filter((fact) => fact.fact === "unread")).toMatchObject([
+      { kind: "shape", detail: "body sent of PUT https://api.example.com/y" },
+    ]);
+  });
+});
