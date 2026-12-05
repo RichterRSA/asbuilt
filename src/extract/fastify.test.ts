@@ -59,3 +59,66 @@ describe("fastify", () => {
     expect(designPath("/")).toBe("/");
   });
 });
+
+describe("fastify: shapes", () => {
+  async function shaped(code: string, files: Record<string, string> = {}) {
+    const { facts } = await fastify.extract(memory({ "api/package.json": PKG, "api/src/a.ts": code, ...files }));
+    return facts;
+  }
+  const route = (facts: Awaited<ReturnType<typeof shaped>>) => {
+    const found = facts.find((fact) => fact.fact === "route");
+    if (found?.fact !== "route") throw new Error("no route");
+    return found;
+  };
+
+  it("reads the Zod schema a handler parses its body with, and the object it answers with", async () => {
+    const code = `import { z } from "zod";
+import { Order } from "./schemas";
+app.post("/orders", async (request, reply) => {
+  const order = Order.parse(request.body);
+  reply.code(201).send({ id: "x", sku: order.sku });
+});`;
+    const found = route(
+      await shaped(code, {
+        "api/src/schemas.ts": `import { z } from "zod";\nexport const Order = z.object({ sku: z.string(), qty: z.number().int().optional() });`,
+      }),
+    );
+    expect(found.request).toEqual({
+      type: "object",
+      properties: { sku: { type: "string" }, qty: { type: "integer" } },
+      required: ["sku"],
+    });
+    expect(found.response).toEqual({
+      type: "object",
+      properties: { id: { type: "string" }, sku: {} },
+      required: ["id", "sku"],
+    });
+  });
+
+  it("takes Body and Reply from the type arguments, and a schema option over them", async () => {
+    const generic = route(
+      await shaped(
+        `interface B { a: string }\ninterface R { ok: boolean }\napp.post<{ Body: B; Reply: R }>("/x", async (req, reply) => reply.send(load()));`,
+      ),
+    );
+    expect(generic.request?.properties).toEqual({ a: { type: "string" } });
+    expect(generic.response?.properties).toEqual({ ok: { type: "boolean" } });
+    const option = route(
+      await shaped(
+        `app.post("/x", { schema: { body: { type: "object", properties: { n: { type: "number" } }, required: ["n"] }, response: { 200: { type: "object", properties: { id: { type: "string" } } } } } }, async (req, reply) => reply.send(load()));`,
+      ),
+    );
+    expect(option.request).toEqual({ type: "object", properties: { n: { type: "number" } }, required: ["n"] });
+    expect(option.response?.properties).toEqual({ id: { type: "string" } });
+  });
+
+  it("follows a handler named in the call to its function, and reports what it can't read as unread", async () => {
+    const code = `async function create(request, reply) { const b = request.body as Mystery; reply.send(await save(b)); }
+app.post("/x", { handler: create });`;
+    const facts = await shaped(`import type { Mystery } from "lib";\n${code}`);
+    expect(route(facts).request).toBeUndefined();
+    expect(facts.filter((fact) => fact.fact === "unread").map((fact) => fact.fact === "unread" && fact.detail)).toEqual(
+      ["request of POST /x", "response of POST /x"],
+    );
+  });
+});

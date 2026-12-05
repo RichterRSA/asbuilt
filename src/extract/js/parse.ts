@@ -48,6 +48,11 @@ export function isNode(value: unknown): value is Node {
   return typeof value === "object" && value !== null && "type" in value && typeof value.type === "string";
 }
 
+/** The nodes among a list, from a field that holds one; none when it isn't a list. */
+export function nodes(value: unknown): Node[] {
+  return Array.isArray(value) ? value.filter(isNode) : [];
+}
+
 /** Calls `visit` on every node under `root`, parents before children, in source order. */
 export function walk(root: unknown, visit: (node: Node) => void): void {
   // Trees have millions of nodes, so this allocates nothing per node: children go on the stack in key order and are
@@ -80,6 +85,21 @@ export function walk(root: unknown, visit: (node: Node) => void): void {
 export function child(node: Node, key: string): Node | undefined {
   const value = node[key];
   return isNode(value) ? value : undefined;
+}
+
+/** The expression inside a wrapper that doesn't change its value: parentheses, `await`, `!`, an optional chain. */
+export function unwrapped(node: Node | undefined): Node | undefined {
+  let at = node;
+  while (
+    at !== undefined &&
+    (at.type === "ParenthesizedExpression" ||
+      at.type === "TSNonNullExpression" ||
+      at.type === "ChainExpression" ||
+      at.type === "AwaitExpression")
+  ) {
+    at = child(at, "expression") ?? child(at, "argument");
+  }
+  return at;
 }
 
 /** The name of an identifier node (`foo`), or of a non-computed member's property (`x.foo`). */

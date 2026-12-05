@@ -1,3 +1,4 @@
+import { z } from "zod";
 import type { Fields, FieldType } from "../design/schema.ts";
 
 /**
@@ -5,12 +6,31 @@ import type { Fields, FieldType } from "../design/schema.ts";
  * converted to the same subset, so a designed shape and a shape read from code are compared alike.
  */
 export type Shape = {
-  type?: string | string[];
-  properties?: Record<string, Shape>;
-  required?: string[];
-  items?: Shape;
-  additionalProperties?: boolean;
+  type?: string | string[] | undefined;
+  properties?: Record<string, Shape> | undefined;
+  required?: string[] | undefined;
+  items?: Shape | undefined;
+  additionalProperties?: boolean | undefined;
 };
+
+const ShapeSchema: z.ZodType<Shape> = z.object({
+  type: z.union([z.string(), z.array(z.string())]).optional(),
+  properties: z
+    .record(
+      z.string(),
+      z.lazy(() => ShapeSchema),
+    )
+    .optional(),
+  required: z.array(z.string()).optional(),
+  items: z.lazy(() => ShapeSchema).optional(),
+  additionalProperties: z.boolean().optional(),
+});
+
+/** A value an extractor wrote, as a shape: what isn't one of the subset's keywords is dropped; undefined if it isn't an object. */
+export function parseShape(value: unknown): Shape | undefined {
+  const parsed = ShapeSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
 
 /** A field of a shape, by path: `value[].containerNo` is `containerNo` in the items of `value`. */
 export type Slot = {
@@ -21,7 +41,9 @@ export type Slot = {
   open: boolean;
 };
 
-const TYPES: readonly string[] = ["string", "number", "integer", "boolean", "object", "array"];
+function isFieldType(type: string): type is FieldType {
+  return ["string", "number", "integer", "boolean", "object", "array"].includes(type);
+}
 
 /** A design's fields as a shape. */
 export function fieldsShape(fields: Fields): Shape {
@@ -57,8 +79,7 @@ function typeOf(shape: Shape): FieldType {
     (type) => type !== "null",
   );
   const [only] = types;
-  if (types.length !== 1 || only === undefined || !TYPES.includes(only)) return "any";
-  return only as FieldType;
+  return types.length === 1 && only !== undefined && isFieldType(only) ? only : "any";
 }
 
 function nullable(shape: Shape): boolean {
@@ -68,35 +89,27 @@ function nullable(shape: Shape): boolean {
 /** Every field of a shape by path, from a value an extractor wrote: anything that isn't a shape is nothing. */
 export function flatten(shape: unknown): Map<string, Slot> {
   const slots = new Map<string, Slot>();
-  if (typeof shape === "object" && shape !== null && !Array.isArray(shape)) walk(shape as Shape, "", true, slots);
+  const parsed = parseShape(shape);
+  if (parsed !== undefined) walk(parsed, "", true, slots);
   return slots;
 }
 
 function walk(shape: Shape, path: string, required: boolean, slots: Map<string, Slot>): void {
   const type = typeOf(shape);
-  const properties = isRecord(shape.properties) ? shape.properties : undefined;
+  const properties = shape.properties;
   const open =
     type === "any" ||
     (type === "object" && (properties === undefined || shape.additionalProperties === true)) ||
-    (type === "array" && !isShape(shape.items));
+    (type === "array" && shape.items === undefined);
   if (path !== "") slots.set(path, { type, required, open });
   if (type === "object" && properties !== undefined) {
     const always = Array.isArray(shape.required) ? shape.required : [];
     for (const [name, inner] of Object.entries(properties)) {
-      if (!isShape(inner)) continue;
       const here = path === "" ? name : `${path}.${name}`;
       walk(inner, here, required && always.includes(name) && !nullable(inner), slots);
     }
   }
-  if (type === "array" && isShape(shape.items)) walk(shape.items, `${path}[]`, required, slots);
-}
-
-function isRecord(value: unknown): value is Record<string, Shape> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isShape(value: unknown): value is Shape {
-  return isRecord(value);
+  if (type === "array" && shape.items !== undefined) walk(shape.items, `${path}[]`, required, slots);
 }
 
 /** Whether the shape has anything to compare: a field, or a type that isn't open. */
@@ -164,4 +177,34 @@ export function compareShapes(
     }
   }
   return result;
+}
+
+/**
+ * One shape for several that are each right: an object has the fields of all, required where all have it, of the type
+ * they agree on. Shapes that aren't objects must be the same, or the result says nothing of its type.
+ */
+export function mergeShapes(shapes: readonly Shape[]): Shape {
+  const [first, ...rest] = shapes;
+  if (first === undefined) return {};
+  return rest.reduce(merge2, first);
+}
+
+function merge2(a: Shape, b: Shape): Shape {
+  if (JSON.stringify(a) === JSON.stringify(b)) return a;
+  if (typeOf(a) === "object" && typeOf(b) === "object") {
+    const properties: Record<string, Shape> = {};
+    const names = new Set([...Object.keys(a.properties ?? {}), ...Object.keys(b.properties ?? {})]);
+    for (const name of names) {
+      const left = a.properties?.[name];
+      const right = b.properties?.[name];
+      properties[name] = left === undefined ? (right ?? {}) : right === undefined ? left : merge2(left, right);
+    }
+    const required = (a.required ?? []).filter((name) => (b.required ?? []).includes(name));
+    const open = a.additionalProperties === true || b.additionalProperties === true;
+    return { type: "object", properties, required, ...(open ? { additionalProperties: true } : {}) };
+  }
+  if (typeOf(a) === "array" && typeOf(b) === "array") {
+    return { type: "array", items: a.items === undefined || b.items === undefined ? {} : merge2(a.items, b.items) };
+  }
+  return typeOf(a) === typeOf(b) && typeOf(a) !== "any" ? { type: typeOf(a) } : {};
 }

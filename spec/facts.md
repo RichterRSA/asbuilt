@@ -130,6 +130,25 @@ A shape is only written where the extractor reads all of it: a response built by
 was, gives no shape, and an `unread` fact with `kind: "shape"` says that something was there and couldn't be read. A
 `route` or `http` fact with no shape and no `unread` says nothing: no extractor looked.
 
+**JavaScript and TypeScript handlers.** The extractors for Fastify, Express, Next.js and Azure Functions (Node.js) read a
+route's handler, written in place or named (in the file, or imported), the same way:
+
+- *The body it reads* (`request`): the shape of what the body is checked against, first found. A Zod schema it parses with
+  (`Schema.parse(req.body)`, `safeParse`, `parseAsync`), or a TypeScript type it casts or declares it as
+  (`req.body as Order`, `const b: Order = req.body`, `Request<P, Res, Order>`), or, for Fastify, the `Body` type argument
+  or the `schema.body` of the route. Types are read from literal types, interfaces (with `extends`), type aliases,
+  `Partial`, `Array`, `z.infer<typeof Schema>`, unions with `null` and `undefined`; schemas from `z.object` and its
+  modifiers (`optional`, `nullable`, `default`, `int`, `extend`, `merge`, `partial`, `array`), in the file or one it
+  imports. With nothing to check it against, the fields the handler reads (`req.body.sku`, `const { sku } = req.body`,
+  `body.items.map((i) => i.id)`), none required and of no type; a body the handler passes on whole is open.
+- *The answer it sends* (`response`): the object or array it passes to `res.json`, `res.send`, `reply.send`, returns
+  from a Fastify handler, sends as `NextResponse.json` or `Response.json`, or returns as an Azure handler's `jsonBody`,
+  read from literals, a `const` of the handler holding one, a Zod-parsed value, or a type it is cast to. Answers whose
+  status is stated and is 400 or more aren't the contract; several answers are merged, a field required if all have it.
+- *Unread*: a body the handler uses and a type or schema this can't find (a library's type, an imported one that isn't in the
+  repository), and an answer that isn't built in place (`res.json(await load(id))`), give an `unread` fact of `kind:
+  "shape"` and no shape.
+
 Which built-in extractors read shapes, and from what:
 
 | Extractor | Receiving (`route`) | Calling (`http`) |
