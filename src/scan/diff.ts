@@ -2,6 +2,7 @@ import type { Design } from "../design/check.ts";
 import { endpointId } from "../design/ids.ts";
 import type { Connection, Endpoint } from "../design/schema.ts";
 import type { FactKind } from "../facts/fact.ts";
+import { type ContractMismatch, compareContracts } from "./contracts.ts";
 import { detectKinds } from "./detect.ts";
 import { detects, type Evidence, type Scan, type ScanConnection, type ScanEndpoint, type Trigger } from "./scan.ts";
 
@@ -21,7 +22,7 @@ export type DiffItem = { ref: string; state: State; detail?: string; evidence?: 
 export type FoundEndpoint = { trigger: Trigger; value: string; handlers?: string[] };
 
 /** Something to fix that isn't a difference of items: a misplaced route, a file claimed by two services. */
-export type DiffProblem = { message: string; file?: string; line?: number };
+export type DiffProblem = { message: string; file?: string; line?: number; contract?: ContractMismatch };
 
 export type Diff = { items: DiffItem[]; connections: DiffItem[]; problems: DiffProblem[] };
 
@@ -214,6 +215,9 @@ export function diff(design: Design, scan: Scan): Diff {
     const found = scan.inner.filter((connection) => connection.from.startsWith(`component:${id}/`));
     connections.push(...compareConnections(designed, found, checked, (to) => kinds.has(to.split(":")[0])));
   }
+  const contracts = compareContracts(design, scan);
+  items.push(...contracts.items);
+  problems.push(...contracts.problems);
   return { items, connections, problems };
 }
 

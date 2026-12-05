@@ -5,7 +5,7 @@ import type { Detect, Endpoint, SOURCES } from "../design/schema.ts";
 import type { Coverage, Store } from "../extract/extractor.ts";
 import type { DataOp, Fact, FactKind, FactOf } from "../facts/fact.ts";
 import { analyzeBlindSpots, type ServiceBlind } from "./blind.ts";
-import { targetsOf } from "./detect.ts";
+import { pathOf, targetsOf } from "./detect.ts";
 import { type Place, placement } from "./place.ts";
 import { covered, repoSplitter } from "./repos.ts";
 
@@ -16,6 +16,23 @@ export type Trigger = "route" | "schedule" | "topic" | "action";
 
 /** What the code says of an endpoint that the design can say too: its auth, or whether a schedule runs once. */
 export type Stated = { field: "auth" | "once"; value: string; at: Evidence };
+
+/** A shape (see spec/facts.md#shapes) and the evidence of the fact that gave it. */
+export type Shaped = { shape: Record<string, unknown>; at: Evidence };
+
+/** An outbound HTTP call that has a shape: what it sends, or what it uses of the answer. */
+export type ScanCall = {
+  /** The service the call is made from. */
+  from: string;
+  /** What it reaches, as references. */
+  to: string[];
+  method?: string;
+  /** The part of its URL after the host. */
+  path: string;
+  sent?: Record<string, unknown>;
+  read?: Record<string, unknown>;
+  at: Evidence;
+};
 
 export type ScanEndpoint = {
   trigger: Trigger;
@@ -30,6 +47,10 @@ export type ScanEndpoint = {
   source?: (typeof SOURCES)[number];
   /** Each value the code states for a field, at the first place it does. */
   stated?: Stated[];
+  /** For a route: the shapes of the body it reads and answers with, and the version the code states for it. */
+  request?: Shaped;
+  response?: Shaped;
+  version?: { value: string; at: Evidence };
   /** Files placed in another component than the endpoint's, with the component they are in. */
   misplaced?: { value: string; file: string; line: number; component: string }[];
   evidence: Evidence[];
@@ -65,6 +86,8 @@ export type Scan = {
   inner: ScanConnection[];
   covers: Coverage[];
   conflicts: { file: string; services: string[] }[];
+  /** The outbound calls that have a shape, for the contracts (see spec/scan.md). */
+  calls?: ScanCall[];
   summary: { files: number; facts: number; outside: number };
   /** Repos of the design this scan didn't read, having no checkout of them: their services are unchecked. */
   absent?: string[];
@@ -143,7 +166,11 @@ export function buildScan(
       for (const store of queuesFor(design, fact)) use(store, fact.topic, fact.fact === "publish" ? "write" : "read");
     } else if (fact.fact === "package" || fact.fact === "http" || fact.fact === "env") {
       const call = fact.fact === "http" ? formatHttpCall(fact) : undefined;
-      for (const target of targetsOf(design, fact, where.service)) {
+      const targets = targetsOf(design, fact, where.service);
+      if (fact.fact === "http" && (fact.sent !== undefined || fact.read !== undefined)) {
+        scan.calls = [...(scan.calls ?? []), callOf(fact, where.service, targets, evidence)];
+      }
+      for (const target of targets) {
         if (target.startsWith("external:")) {
           const id = target.slice("external:".length);
           const external = scan.externals[id] ?? { evidence: [] };
@@ -194,6 +221,15 @@ function connector() {
       connection.calls = calls;
     }
   };
+}
+
+function callOf(fact: FactOf<"http">, from: string, to: string[], at: Evidence): ScanCall {
+  const path = "literal" in fact.url ? pathOf(fact.url.literal) : (fact.url.path ?? "");
+  const call: ScanCall = { from, to, path, at };
+  if (fact.method !== undefined) call.method = fact.method;
+  if (fact.sent !== undefined) call.sent = fact.sent;
+  if (fact.read !== undefined) call.read = fact.read;
+  return call;
 }
 
 function formatHttpCall(fact: FactOf<"http">): string {
@@ -274,6 +310,15 @@ function addEndpoint(design: Design, scan: Scan, where: Place, fact: EndpointFac
   if (handler !== undefined) entry.handlers = [...new Set([...(entry.handlers ?? []), handler])].sort();
   if (fact.fact === "subscribe" && fact.source !== undefined) entry.source = fact.source;
   if (fact.fact === "route" && fact.auth !== undefined) state(entry, "auth", fact.auth, evidence);
+  if (fact.fact === "route") {
+    if (fact.request !== undefined && entry.request === undefined)
+      entry.request = { shape: fact.request, at: evidence };
+    if (fact.response !== undefined && entry.response === undefined) {
+      entry.response = { shape: fact.response, at: evidence };
+    }
+    if (fact.version !== undefined && entry.version === undefined)
+      entry.version = { value: fact.version, at: evidence };
+  }
   if (fact.fact === "schedule" && fact.once !== undefined) state(entry, "once", String(fact.once), evidence);
 }
 

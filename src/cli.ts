@@ -344,7 +344,11 @@ export function changeReport(
 function problemLine(problem: Diff["problems"][number]): string {
   const where =
     problem.file === undefined ? "" : `${problem.file}${problem.line === undefined ? "" : `:${problem.line}`}  `;
-  return `${where}${problem.message}`;
+  const sides = problem.contract?.sides.map((side) => {
+    const at = side.file === undefined ? "" : ` ${side.file}${side.line === undefined ? "" : `:${side.line}`}`;
+    return `${side.side}${at}`;
+  });
+  return `${where}${problem.message}${sides === undefined ? "" : ` (${sides.join("; ")})`}`;
 }
 
 const HEADINGS: [State, string][] = [

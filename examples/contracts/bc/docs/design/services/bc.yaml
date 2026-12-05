@@ -1,0 +1,15 @@
+components:
+  pages: { paths: [src/Pages/**] }
+  tables: { paths: [src/Tables/**] }
+
+endpoints:
+  - { route: "DELETE /api/harbourline/yard/v1.0/companies({companyId})/containers({id})", component: pages }
+  - { route: "GET /api/harbourline/yard/v1.0/companies({companyId})/containers", component: pages }
+  - { route: "GET /api/harbourline/yard/v1.0/companies({companyId})/containers({id})", component: pages }
+  - { route: "PATCH /api/harbourline/yard/v1.0/companies({companyId})/containers({id})", component: pages }
+  - { route: "POST /api/harbourline/yard/v1.0/companies({companyId})/containers", component: pages }
+
+connections:
+  - { from: component:bc/pages, to: collection:bc-tables/Container }
+  - { from: component:bc/pages, to: component:bc/tables }
+  - { from: component:bc/tables, to: collection:bc-tables/Container }

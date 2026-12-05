@@ -1,0 +1,5 @@
+components:
+  app: { paths: ["**"] }
+
+endpoints:
+  - { route: "GET /api/slots", component: app }

@@ -346,8 +346,13 @@ export function bodyReads(parsed: Parsed, root: Node, isBody: (node: Node) => bo
         if (at !== undefined && target !== undefined) typedAt(at, typeShape(target, classes));
       }
     }
-    for (const child of node.children()) visit(child);
+    const children = node.children();
+    const comprehension = String(kind).endsWith("comprehension") || kind === "generator_expression";
+    // A comprehension's clauses bind the names its body uses, though they come after it.
+    const ordered = comprehension ? [...children].sort((a, b) => clause(b) - clause(a)) : children;
+    for (const child of ordered) visit(child);
   };
+  const clause = (node: Node): number => (node.kind() === "for_in_clause" ? 1 : 0);
 
   const isTarget = (node: Node): boolean => {
     const parent = node.parent();

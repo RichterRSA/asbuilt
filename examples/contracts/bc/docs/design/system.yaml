@@ -1,0 +1,68 @@
+asbuilt: "0.1"
+system: yard-contracts
+about: A Business Central API page and the two Function Apps that read it, one in Python and one in Node.js.
+
+repos:
+  bc:
+    primary: true
+  func-py:
+    path: ../func-py
+  func-node:
+    path: ../func-node
+
+services:
+  bc:
+    kind: extension
+    paths: ["**"]
+    repo: bc
+    about: The extension; its API page is served on Business Central's own host.
+    detect: [{ host: api.businesscentral.dynamics.com, route: true }]
+  func-py:
+    kind: function
+    paths: ["**"]
+    repo: func-py
+    about: Reads the containers in Python.
+  func-node:
+    kind: function
+    paths: ["**"]
+    repo: func-node
+    about: Reads the containers in Node.js.
+
+externals:
+  business-central:
+    name: Microsoft Dynamics 365 Business Central
+    detect: [{ host: api.businesscentral.dynamics.com }]
+
+datastores:
+  bc-tables:
+    kind: relational
+    in: external:business-central
+    detect: [{ package: pkg:generic/harbourline/yard-planner }]
+    collections:
+      Container: {}
+
+connections:
+  - from: service:func-py
+    to: service:bc
+    via: http
+    contract:
+      version: v1.0
+      operations:
+        "GET /api/harbourline/yard/v1.0/companies({companyId})/containers":
+          response:
+            value:
+              - containerNo: string
+                slot?: string
+                kind?: string
+  - from: service:func-node
+    to: service:bc
+    via: http
+    contract:
+      version: v1.0
+      operations:
+        "GET /api/harbourline/yard/v1.0/companies({companyId})/containers":
+          response:
+            value:
+              - containerNo: string
+                slot?: string
+                kind?: string

@@ -1,0 +1,12 @@
+{
+  "id": "0f6a2c4e-8d1b-4b7a-9e35-5c2f7d9a1b40",
+  "name": "Yard Planner",
+  "publisher": "Harbourline",
+  "version": "1.0.0.0",
+  "brief": "Plans where containers stand in a port's yard",
+  "dependencies": [],
+  "platform": "1.0.0.0",
+  "application": "26.0.0.0",
+  "idRanges": [{ "from": 72000, "to": 72099 }],
+  "runtime": "14.0"
+}
