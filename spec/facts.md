@@ -184,7 +184,10 @@ every branch and be trusted when it disagrees with the design.
   `"use server"`.
 
 Paths come from folders: route groups `(name)` and slots `@name` drop out, `[id]` is `{id}`, and `[...rest]` and
-`[[...rest]]` are `{...rest}`. Private folders (`_name`) and intercepting routes (`(.)name`) give nothing. It covers
+`[[...rest]]` are `{...rest}`. Private folders (`_name`) and intercepting routes (`(.)name`) give nothing. A route handler's `request` and `response` are
+read from its function as for other JavaScript handlers (see [Shapes](#shapes)), the body from `await request.json()`, the
+answer from `Response.json`, `NextResponse.json` and `new Response(JSON.stringify(…))`; an API route of the Pages Router is
+read like an Express handler. Pages and server actions have no shape. It covers
 `route` and `action` in each app's folder.
 
 **`prisma`.** Reads the models of every `.prisma` file, then reports a `data` fact, with store

@@ -1,8 +1,10 @@
 import { posix } from "node:path";
 import type { Fact, FactOf } from "../facts/fact.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
-import { dependents } from "./js/packages.ts";
+import { resolveHandler, withShapes } from "./js/handler-shapes.ts";
+import { dependents, repoPackages } from "./js/packages.ts";
 import { child, directives, isNode, JS_FILE, type Node, nameOf, type Parsed, parse, walk } from "./js/parse.ts";
+import { lookup, type Scope, type ScopeLoader, scopeLoader } from "./js/scope.ts";
 
 /**
  * Next.js: route handlers and pages of the App Router, API routes and pages of the Pages Router, and server actions.
@@ -22,6 +24,7 @@ async function extract(input: ExtractInput): Promise<Extracted> {
   const apps = await findApps(input);
   const facts: Fact[] = [];
   const covers: Coverage[] = [];
+  const scopes = scopeLoader(input, await repoPackages(input));
   for (const app of apps) {
     covers.push({ kind: "route", root: app }, { kind: "action", root: app });
     const inApp = input.files.filter((file) => file.startsWith(app) && !file.includes("/node_modules/"));
@@ -29,9 +32,9 @@ async function extract(input: ExtractInput): Promise<Extracted> {
     const pagesDir = firstDir(inApp, [`${app}pages/`, `${app}src/pages/`]);
     for (const file of inApp) {
       if (appDir !== undefined && file.startsWith(appDir)) {
-        facts.push(...(await appRouterFacts(input, file, file.slice(appDir.length))));
+        facts.push(...(await appRouterFacts(input, scopes, file, file.slice(appDir.length))));
       } else if (pagesDir !== undefined && file.startsWith(pagesDir)) {
-        facts.push(...(await pagesRouterFacts(input, file, file.slice(pagesDir.length))));
+        facts.push(...(await pagesRouterFacts(input, scopes, file, file.slice(pagesDir.length))));
       }
       if (JS_FILE.test(file)) facts.push(...(await actionFacts(input, file)));
     }
@@ -68,7 +71,7 @@ function urlPath(folders: string[]): string | undefined {
   return `/${parts.join("/")}`;
 }
 
-async function appRouterFacts(input: ExtractInput, file: string, rel: string): Promise<Fact[]> {
+async function appRouterFacts(input: ExtractInput, scopes: ScopeLoader, file: string, rel: string): Promise<Fact[]> {
   const folders = rel.split("/");
   const base = folders.pop() ?? "";
   const isRoute = ROUTE_FILE.test(base);
@@ -79,7 +82,9 @@ async function appRouterFacts(input: ExtractInput, file: string, rel: string): P
     const parsed = JS_FILE.test(base) ? parse(file, await input.read(file)) : undefined;
     return [route("GET", path, file, 1, parsed === undefined ? undefined : defaultExportName(parsed))];
   }
-  const parsed = parse(file, await input.read(file));
+  const text = await input.read(file);
+  const scope = await scopes(file, text);
+  const parsed = scope?.parsed ?? parse(file, text);
   const spans = declSpans(parsed);
   const facts: Fact[] = [];
   for (const entry of parsed.result.module.staticExports.flatMap((exp) => exp.entries)) {
@@ -88,21 +93,39 @@ async function appRouterFacts(input: ExtractInput, file: string, rel: string): P
     const local = entry.localName.name;
     const handler = local !== null && local !== name ? local : undefined;
     const span = spans.get(local ?? name);
-    facts.push(route(name, path, file, parsed.line(entry.start), handler, span?.endLine));
+    const fact = route(name, path, file, parsed.line(entry.start), handler, span?.endLine);
+    const declared = scope === undefined ? undefined : lookup(scope, local ?? name);
+    facts.push(
+      ...(scope === undefined || declared === undefined
+        ? [fact]
+        : withShapes(fact, handlerOf(declared.node, declared.scope), "fetch", scope)),
+    );
   }
   return facts;
 }
 
-async function pagesRouterFacts(input: ExtractInput, file: string, rel: string): Promise<Fact[]> {
+async function pagesRouterFacts(input: ExtractInput, scopes: ScopeLoader, file: string, rel: string): Promise<Fact[]> {
   if (!JS_FILE.test(rel) || PAGES_SPECIAL.test(rel)) return [];
   const folders = rel.split("/");
   const base = (folders.pop() ?? "").replace(JS_FILE, "");
   if (base !== "index") folders.push(base);
   const path = urlPath(folders);
   if (path === undefined) return [];
-  const parsed = parse(file, await input.read(file));
+  const text = await input.read(file);
+  const scope = await scopes(file, text);
+  const parsed = scope?.parsed ?? parse(file, text);
   const handler = defaultExportName(parsed);
-  return [route(folders[0] === "api" ? "ANY" : "GET", path, file, 1, handler)];
+  const fact = route(folders[0] === "api" ? "ANY" : "GET", path, file, 1, handler);
+  // Only an API route has a body and an answer in JSON; a page is a component.
+  if (scope === undefined || folders[0] !== "api") return [fact];
+  const exported = parsed.result.program.body.find((statement) => statement.type === "ExportDefaultDeclaration");
+  const written = isNode(exported) ? child(exported, "declaration") : undefined;
+  return withShapes(fact, resolveHandler(written, scope), "express", scope);
+}
+
+/** The function a declaration of a route handler is: a function, or a name that holds one. */
+function handlerOf(node: Node, scope: Scope): Node | undefined {
+  return node.type === "FunctionDeclaration" ? node : resolveHandler(child(node, "init"), scope);
 }
 
 function defaultExportName(parsed: Parsed): string | undefined {

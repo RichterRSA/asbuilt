@@ -100,3 +100,49 @@ describe("nextjs", () => {
     expect(inside.facts.map((fact) => fact.at.file)).toEqual(["web/app/api/x/route.ts"]);
   });
 });
+
+describe("nextjs: shapes", () => {
+  it("reads the body a route handler takes and the answer it gives, and the API routes of the Pages Router", async () => {
+    const { facts } = await nextjs.extract(
+      memory({
+        "package.json": NEXT,
+        "app/api/orders/route.ts": [
+          'import { z } from "zod";',
+          "const Body = z.object({ sku: z.string(), qty: z.number().optional() });",
+          "export async function POST(request: Request) {",
+          "  const parsed = Body.safeParse(await request.json());",
+          "  return NextResponse.json({ id: 'x', sku: 'y' }, { status: 201 });",
+          "}",
+          "export const GET = async () => Response.json({ items: [{ id: 1 }] });",
+          "export async function DELETE(request: Request) { return NextResponse.json(await remove()); }",
+        ].join("\n"),
+        "pages/api/ping.ts": "export default function handler(req, res) { res.status(200).json({ pong: true }); }",
+        "pages/index.tsx": "export default function Home() { return null; }",
+      }),
+    );
+    const route = (method: string, path: string) => {
+      const found = facts.find((fact) => fact.fact === "route" && fact.method === method && fact.path === path);
+      if (found?.fact !== "route") throw new Error(`no ${method} ${path}`);
+      return found;
+    };
+    expect(route("POST", "/api/orders").request).toEqual({
+      type: "object",
+      properties: { sku: { type: "string" }, qty: { type: "number" } },
+      required: ["sku"],
+    });
+    expect(route("POST", "/api/orders").response?.properties).toEqual({
+      id: { type: "string" },
+      sku: { type: "string" },
+    });
+    expect(route("GET", "/api/orders").response).toMatchObject({
+      properties: {
+        items: { type: "array", items: { type: "object", properties: { id: { type: "number" } }, required: ["id"] } },
+      },
+    });
+    expect(route("ANY", "/api/ping").response?.properties).toEqual({ pong: { type: "boolean" } });
+    expect(route("GET", "/").response).toBeUndefined();
+    expect(facts.filter((fact) => fact.fact === "unread")).toMatchObject([
+      { kind: "shape", detail: "response of DELETE /api/orders" },
+    ]);
+  });
+});
