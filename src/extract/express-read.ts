@@ -25,7 +25,15 @@ export type ExpressFile = {
  */
 export type Ref = { file: string; local: string; path: string[] } | { module: string; path: string[] };
 
-export type RouteSite = { receiver: string; method: string; path: string; handler?: string; line: number };
+export type RouteSite = {
+  receiver: string;
+  method: string;
+  path: string;
+  handler?: string;
+  /** The last handler as written, for reading what it takes and answers. */
+  node?: Node;
+  line: number;
+};
 
 /** `receiver.use(prefix, …targets)`; a `use` without a prefix mounts at `""`. */
 export type MountSite = { receiver: string; prefixes: string[]; targets: Ref[]; line: number };
@@ -141,8 +149,12 @@ function register(call: Node, read: ExpressFile, parsed: Parsed, refOf: (node: N
 }
 
 function site(receiver: string, method: string, path: string, handlers: Node[], line: number): RouteSite {
-  const handler = handlerName(handlers[handlers.length - 1]);
-  return handler === undefined ? { receiver, method, path, line } : { receiver, method, path, handler, line };
+  const node = handlers[handlers.length - 1];
+  const handler = handlerName(node);
+  const site: RouteSite = { receiver, method, path, line };
+  if (handler !== undefined) site.handler = handler;
+  if (node !== undefined) site.node = node;
+  return site;
 }
 
 /** For `x.get(…)` on `x.route(path)`, or on another method of it, the `route` call. */

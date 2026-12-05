@@ -1,10 +1,12 @@
-import type { Fact } from "../facts/fact.ts";
+import type { Fact, FactOf } from "../facts/fact.ts";
 import { type ExpressFile, type Ref, readExpressFile } from "./express-read.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
 import { designPath } from "./fastify.ts";
+import { resolveHandler, withShapes } from "./js/handler-shapes.ts";
 import { filesOf, repoPackages } from "./js/packages.ts";
 import { JS_FILE, parse, TEST_FILE } from "./js/parse.ts";
 import { type Aliases, readAliases } from "./js/resolve.ts";
+import { type ScopeLoader, scopeLoader } from "./js/scope.ts";
 
 /**
  * Express: the routes an app serves, at their full paths. An app is a package that depends on `express`. A route is
@@ -31,11 +33,12 @@ async function extract(input: ExtractInput): Promise<Extracted> {
   const facts: Fact[] = [];
   const covers: Coverage[] = [];
   const unmounted: string[] = [];
+  const scopes = scopeLoader(input, packages);
   for (const pkg of packages) {
     if (!pkg.dependencies.has("express")) continue;
     covers.push({ kind: "route", root: pkg.dir });
     const files = filesOf(input, pkg.dir, nested).filter((file) => JS_FILE.test(file) && !file.endsWith(".d.ts"));
-    const app = await readApp(input, files, await readAliases(input, pkg.dir));
+    const app = await readApp(input, files, await readAliases(input, pkg.dir), scopes);
     facts.push(...app.facts);
     unmounted.push(...app.unmounted);
   }
@@ -49,7 +52,7 @@ async function extract(input: ExtractInput): Promise<Extracted> {
 
 type App = { facts: Fact[]; unmounted: string[] };
 
-async function readApp(input: ExtractInput, files: string[], aliases: Aliases): Promise<App> {
+async function readApp(input: ExtractInput, files: string[], aliases: Aliases, scopes: ScopeLoader): Promise<App> {
   const known = new Set(files);
   const read = new Map<string, ExpressFile | undefined>();
   const load = async (file: string): Promise<ExpressFile | undefined> => {
@@ -128,8 +131,11 @@ async function readApp(input: ExtractInput, files: string[], aliases: Aliases): 
         emitted.add(id);
         const at = { file: file.file, line: route.line };
         const { method, handler } = route;
+        const fact: FactOf<"route"> =
+          handler === undefined ? { fact: "route", method, path, at } : { fact: "route", method, path, handler, at };
+        const scope = route.node === undefined || TEST_FILE.test(file.file) ? undefined : await scopes(file.file);
         facts.push(
-          handler === undefined ? { fact: "route", method, path, at } : { fact: "route", method, path, handler, at },
+          ...(scope === undefined ? [fact] : withShapes(fact, resolveHandler(route.node, scope), "express", scope)),
         );
       }
     }

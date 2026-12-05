@@ -179,3 +179,50 @@ describe("express", () => {
     expect(result).toEqual({ facts: [], covers: [{ kind: "route", root: "api/" }] });
   });
 });
+
+describe("express: shapes", () => {
+  it("reads the shapes of handlers written in place, named, or wrapped, across files", async () => {
+    const { facts } = await run({
+      "api/src/app.ts": [
+        'import express from "express";',
+        'import { create } from "./orders";',
+        'import { Order } from "./schemas";',
+        "const app = express();",
+        'app.post("/orders", create);',
+        'app.get("/orders/:id", wrap(async (req, res) => { res.json({ id: req.params.id, total: 3 }); }));',
+        'app.put("/orders/:id", (req, res) => { const o = Order.parse(req.body); res.status(200).json({ ok: true }); });',
+        'app.delete("/orders/:id", (req, res) => { res.sendStatus(204); });',
+      ].join("\n"),
+      "api/src/orders.ts":
+        "export function create(req, res) { const { sku } = req.body; res.status(201).json({ id: 'x', sku }); }",
+      "api/src/schemas.ts": 'import { z } from "zod";\nexport const Order = z.object({ sku: z.string() });',
+    });
+    const shaped = Object.fromEntries(
+      facts.flatMap((fact) =>
+        fact.fact === "route"
+          ? [[`${fact.method} ${fact.path}`, { request: fact.request, response: fact.response }]]
+          : [],
+      ),
+    );
+    expect(shaped["POST /orders"]).toEqual({
+      request: { type: "object", properties: { sku: {} }, required: [] },
+      response: { type: "object", properties: { id: { type: "string" }, sku: {} }, required: ["id", "sku"] },
+    });
+    expect(shaped["GET /orders/{id}"]?.response?.properties).toEqual({ id: {}, total: { type: "number" } });
+    expect(shaped["PUT /orders/{id}"]).toEqual({
+      request: { type: "object", properties: { sku: { type: "string" } }, required: ["sku"] },
+      response: { type: "object", properties: { ok: { type: "boolean" } }, required: ["ok"] },
+    });
+    expect(shaped["DELETE /orders/{id}"]).toEqual({ request: undefined, response: undefined });
+  });
+
+  it("reports an answer built elsewhere as unread, with its line, and no shape", async () => {
+    const { facts } = await run({
+      "api/src/app.ts":
+        'import express from "express";\nconst app = express();\napp.get("/a", async (req, res) => res.json(await load()));',
+    });
+    const unread = facts.filter((fact) => fact.fact === "unread");
+    expect(unread).toMatchObject([{ kind: "shape", detail: "response of GET /a", at: { line: 3 } }]);
+    expect(facts.find((fact) => fact.fact === "route" && fact.response !== undefined)).toBeUndefined();
+  });
+});

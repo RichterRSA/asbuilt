@@ -221,7 +221,8 @@ the extractor warns, naming its file. `:id` is `{id}`, and `*` or Express 5's `*
 `handler` is the last handler's name: a function's own name, a name, or a dotted member (`orders.update`). A call
 with one argument that is itself a handler is a wrapper, named by what it wraps (`asyncHandler(orderHistory())` is
 `orderHistory`); any other call is named by what it calls (`login()` is `login`). Middleware given to `use` without a
-router isn't a route. It covers `route` in each such package's folder.
+router isn't a route. Each route has the shapes its last handler has (see [Shapes](#shapes)): a function written in place, named
+in the file or imported, or wrapped by a call that takes only it; a route in a test file has none. It covers `route` in each such package's folder.
 
 **`azure-functions`.** A package that depends on `@azure/functions` is a function app. It is read in two models.
 
