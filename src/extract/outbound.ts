@@ -1,3 +1,4 @@
+import { hasFields } from "../contract/shape.ts";
 import type { Fact, FactOf } from "../facts/fact.ts";
 import type { Coverage, Extracted, ExtractInput, Extractor } from "./extractor.ts";
 import { bodyReads } from "./js/body-reads.ts";
@@ -228,7 +229,7 @@ function withShapes(fact: FactOf<"http">, call: Node, options: Node | undefined,
   if (written !== undefined) {
     const sent = exprShape(written, code, localsOf(scopeBody));
     if (sent === undefined) out.push(unread("body sent", "a body that isn't built in place"));
-    else fact.sent = sent;
+    else if (hasFields(sent)) fact.sent = sent;
   }
   const reads = bodyReads(scopeBody, answerOf(call, scopeBody), code);
   if (reads.shape !== undefined) fact.read = reads.shape;

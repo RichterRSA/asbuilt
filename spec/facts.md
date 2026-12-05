@@ -353,7 +353,12 @@ by their PEP 503 names. It reports:
   once in the class, a call of a parameterless function or method of the file with one `return`, and a name imported from
   another file of the repository (`from .config import API`, `config.API`). A parameter isn't followed: the caller may
   pass another value. A call whose URL can't be read is reported as `unread` (`kind: "http"`), as in `outbound`. A module-level
-  name or a parameter default that is an absolute URL is an `http` with no method, as in `outbound`;
+  name or a parameter default that is an absolute URL is an `http` with no method, as in `outbound`. A call of `requests` or
+  `httpx` has `sent` where it passes `json=` (or `data=json.dumps(x)`) a dict or list literal, or a name assigned once to
+  one (see [Shapes](#shapes)); anything else there is `unread`. It has `read` from the keys the code uses of the answer's
+  JSON, found where `.json()` is called on the call, or on the name the call is assigned to: `r.json()["value"]`, `data["kind"]`,
+  `data.get("slot")`, `c["id"]` for `c` in a loop over a key's list; a class of the file the JSON is validated with
+  (`Scan(**data)`) gives its shape. Calls of `urllib` and `aiohttp` have no shape;
 - `data` and `publish` for the Azure SDK, where the client is made in the code. A name is a string literal or
   `${X}` for an environment read (a default is ignored, see [App settings](#app-settings)); any other, such as a
   parameter, leaves the fact out. A client is made by a class (`TableClient`, `TableServiceClient`, `BlobServiceClient`,

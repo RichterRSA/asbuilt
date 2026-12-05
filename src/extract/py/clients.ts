@@ -1,4 +1,5 @@
 import type { DataOp, Fact } from "../../facts/fact.ts";
+import { withCallShapes } from "./call-shapes.ts";
 import { argumentsOf, dotted, fieldOf, lineOf, type Node } from "./parse.ts";
 import { assignmentOf, type Cls, type FileIndex, type Fn, walkScope } from "./scope.ts";
 import { append, type Ctx, nameOf, type Url, urlOf } from "./value.ts";
@@ -245,7 +246,7 @@ function call(state: State, ctx: Ctx, node: Node): void {
       path.split(".").length === 2
     ) {
       const fact = httpFact(ctx, node, method, undefined);
-      if (fact !== undefined) push(state, fact);
+      if (fact !== undefined) state.facts.push(...withCallShapes(ctx, node, fact));
       else state.facts.push({ fact: "unread", kind: "http", detail: `${path}(...)`, reason: "dynamic", at });
       return;
     }
@@ -273,7 +274,7 @@ function call(state: State, ctx: Ctx, node: Node): void {
     if (HTTP_METHODS.has(method) || method === "request" || method === "stream") {
       owner.made.used = true;
       const fact = httpFact(ctx, node, method, owner);
-      if (fact !== undefined) push(state, fact);
+      if (fact !== undefined) state.facts.push(...withCallShapes(ctx, node, fact));
       else state.facts.push({ fact: "unread", kind: "http", detail: `${callee.text()}(...)`, reason: "dynamic", at });
     }
     return;
